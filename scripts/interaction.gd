@@ -1,18 +1,24 @@
 extends Node
 
 const Tradeable = preload("res://scripts/tradeable.gd")
+const Swap = preload("res://scripts/swap.gd")
 
 const LOCK_TIME := 0.6
-const REACH := 30.0
+const REACH := 40.0
 
-var player: CharacterBody3D
-var camera: Camera3D
-var marker
+var players: Array = []
+var markers: Array = []
+var chamber
 var touch = null
+var side := 0
 var target = null
-var locked = null
+var offers: Array = [null, null]
 var progress := 0.0
 var holding := false
+var countdown := -1.0
+var message := ""
+var message_time := 0.0
+var complete := false
 
 func _ready() -> void:
 	if touch:
@@ -20,30 +26,53 @@ func _ready() -> void:
 		touch.offer_released.connect(release_offer)
 		touch.marker_pressed.connect(place_marker)
 		touch.marker_dragged.connect(_on_marker_drag)
+		touch.switch_pressed.connect(switch_side)
+		touch.restart_pressed.connect(restart)
+	players[side].camera.make_current()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if touch or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if touch:
 		return
-	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed:
-				press_offer()
-			else:
-				release_offer()
-		elif event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-			place_marker()
-		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			marker.turn(-PI / 12.0)
-		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			marker.turn(PI / 12.0)
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_TAB:
+			switch_side()
+		elif event.physical_keycode == KEY_R:
+			restart()
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not event is InputEventMouseButton:
+		return
+	if event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			press_offer()
+		else:
+			release_offer()
+	elif event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		place_marker()
+	elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+		markers[side].turn(-PI / 12.0)
+	elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		markers[side].turn(PI / 12.0)
 
 func _on_marker_drag(pixels: float) -> void:
-	marker.turn(pixels * 0.012)
+	markers[side].turn(pixels * 0.012)
+
+func switch_side() -> void:
+	release_offer()
+	if target and target != offers[side]:
+		target.set_state(0)
+	target = null
+	players[side].active = false
+	side = 1 - side
+	players[side].active = true
+	players[side].camera.make_current()
+
+func restart() -> void:
+	get_tree().reload_current_scene()
 
 func press_offer() -> void:
-	if locked:
-		locked.set_state(0)
-		locked = null
+	if offers[side]:
+		offers[side].set_state(0)
+		offers[side] = null
+		countdown = -1.0
 		return
 	holding = true
 
@@ -52,23 +81,28 @@ func release_offer() -> void:
 	progress = 0.0
 
 func _cast() -> Dictionary:
+	var camera: Camera3D = players[side].camera
 	var from := camera.global_position
-	var to := from - camera.global_basis.z * REACH
-	var query := PhysicsRayQueryParameters3D.create(from, to)
-	query.exclude = [player.get_rid()]
+	var query := PhysicsRayQueryParameters3D.create(from, from - camera.global_basis.z * REACH)
+	query.exclude = [players[side].get_rid()]
 	return camera.get_world_3d().direct_space_state.intersect_ray(query)
 
 func place_marker() -> void:
 	var hit := _cast()
 	if hit:
-		marker.place(hit.position, hit.normal, -camera.global_basis.z)
+		markers[side].place(hit.position, hit.normal, -players[side].camera.global_basis.z)
 
-func distance_to(object: Node3D) -> float:
-	var offset := object.global_position - player.global_position
+func distance_to(object: Node3D, who: int) -> float:
+	var offset: Vector3 = object.global_position - players[who].global_position
 	offset.y = 0.0
 	return offset.length()
 
+func say(text: String) -> void:
+	message = text
+	message_time = 2.5
+
 func _physics_process(delta: float) -> void:
+	message_time -= delta
 	if not touch and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		release_offer()
 	var hit := _cast()
@@ -76,16 +110,57 @@ func _physics_process(delta: float) -> void:
 	if hit and hit.collider is Tradeable:
 		seen = hit.collider
 	if seen != target:
-		if target and target != locked:
+		if target and target != offers[side]:
 			target.set_state(0)
 		target = seen
 		progress = 0.0
-	if target and target != locked:
+	if target and target != offers[side]:
 		target.set_state(1)
-	if holding and target and not locked:
+	if holding and target and not offers[side]:
 		progress += delta / LOCK_TIME
 		if progress >= 1.0:
-			locked = target
-			locked.set_state(2)
-			holding = false
-			progress = 0.0
+			offers[side] = target
+			target.set_state(2)
+			release_offer()
+			if not markers[side].visible:
+				say("Place your marker so something can arrive")
+	_run_countdown(delta)
+	complete = complete or (chamber.in_exit(players[0].global_position, 0) and chamber.in_exit(players[1].global_position, 1))
+
+func _run_countdown(delta: float) -> void:
+	if not (offers[0] and offers[1] and markers[0].visible and markers[1].visible):
+		countdown = -1.0
+		return
+	if countdown < 0.0:
+		countdown = 3.0
+	countdown -= delta
+	if countdown <= 0.0:
+		countdown = -1.0
+		_swap()
+
+func _swap() -> void:
+	var leaving: Array[RID] = [offers[0].get_rid(), offers[1].get_rid()]
+	var factors: Array = []
+	var targets: Array = []
+	var ok := true
+	for from in 2:
+		var object = offers[from]
+		var factor: float = object.factor_at(distance_to(object, from))
+		var place: Transform3D = Swap.plan(object, players[from].global_position, markers[1 - from], factor)
+		ok = ok and Swap.fits(object, place, factor, leaving)
+		factors.append(factor)
+		targets.append(place)
+	if ok:
+		for from in 2:
+			Swap.move(offers[from], targets[from], factors[from], "B" if from == 0 else "A")
+		say("Traded!")
+	else:
+		Input.vibrate_handheld(300)
+		say("No room at a marker. Nothing moved")
+	for from in 2:
+		offers[from].set_state(0)
+		offers[from] = null
+	for marker in markers:
+		if ok:
+			marker.visible = false
+	target = null
