@@ -1,0 +1,28 @@
+name: Make signing key
+
+on:
+  workflow_dispatch:
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a private repository
+        if: ${{ !github.event.repository.private }}
+        run: |
+          echo "::error::Make this repository private first, or others could download your key."
+          exit 1
+
+      - name: Generate key
+        run: |
+          mkdir key
+          password=$(openssl rand -hex 16)
+          keytool -genkeypair -keystore release.keystore -storetype PKCS12 -alias secondhand -keyalg RSA -keysize 2048 -validity 10000 -storepass "$password" -keypass "$password" -dname "CN=Secondhand"
+          base64 -w0 release.keystore > key/ANDROID_KEYSTORE_BASE64.txt
+          printf '%s' "$password" > key/ANDROID_KEYSTORE_PASSWORD.txt
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: signing-key
+          path: key
+          retention-days: 1
