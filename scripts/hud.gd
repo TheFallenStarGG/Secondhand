@@ -11,7 +11,7 @@ func _ready() -> void:
 	status.position = Vector2(20, 20)
 	readout = _label(30)
 	readout.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	readout.offset_top = 130
+	readout.offset_top = 230
 	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _label(font: int) -> Label:
@@ -26,7 +26,9 @@ func _process(_delta: float) -> void:
 	var side: int = interaction.side
 	status.text = "Side %s\nYou: %s\nPartner: %s" % ["A" if side == 0 else "B", "locked" if interaction.offers[side] else "not locked", "locked" if interaction.offers[1 - side] else "not locked"]
 	if not interaction.touch:
-		status.text += "\nTab: switch | R: restart"
+		status.text += "\nTab: switch | R: restart | Z: undo | N: next"
+	var chamber = interaction.chamber
+	status.text += "\n\n%s\n%s" % [chamber.title, chamber.hint]
 	var lines: Array[String] = []
 	if interaction.complete:
 		lines.append("CHAMBER COMPLETE!")
@@ -36,7 +38,7 @@ func _process(_delta: float) -> void:
 	if object:
 		var distance: float = interaction.distance_to(object, side)
 		var factor: float = object.factor_at(distance)
-		lines.append("%s | %.1f m away\nPartner gets %.2f m (x%.2f)" % [object.display_name, distance, object.longest_side() * factor, factor / object.scale_factor])
+		lines.append("%s | %.1f m away\nPartner gets %.2f m, %d kg" % [object.display_name, distance, object.longest_side() * factor, roundi(object.base_mass * pow(factor, 3))])
 	if interaction.message_time > 0.0:
 		lines.append(interaction.message)
 	readout.text = "\n".join(lines)
