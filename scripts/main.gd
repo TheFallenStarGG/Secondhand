@@ -5,6 +5,8 @@ const TouchControls = preload("res://scripts/touch_controls.gd")
 const Chambers = [preload("res://scripts/chamber_1.gd"), preload("res://scripts/chamber_2.gd"), preload("res://scripts/chamber_3.gd")]
 const Marker = preload("res://scripts/marker.gd")
 const Interaction = preload("res://scripts/interaction.gd")
+const Avatar = preload("res://scripts/avatar.gd")
+const Menu = preload("res://scripts/menu.gd")
 const Hud = preload("res://scripts/hud.gd")
 
 var players: Array = []
@@ -16,6 +18,15 @@ func _ready() -> void:
 	add_child(chamber)
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	var shade := Shader.new()
+	shade.code = "shader_type canvas_item; void fragment() { COLOR = vec4(0.0, 0.0, 0.0, smoothstep(0.35, 0.8, distance(UV, vec2(0.5))) * 0.7); }"
+	var lens := ColorRect.new()
+	lens.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lens_material := ShaderMaterial.new()
+	lens_material.shader = shade
+	lens.material = lens_material
+	layer.add_child(lens)
 	var touch = null
 	if OS.has_feature("mobile"):
 		touch = TouchControls.new()
@@ -42,6 +53,10 @@ func _ready() -> void:
 	var hud := Hud.new()
 	hud.interaction = interaction
 	layer.add_child(hud)
+	var menu := Menu.new()
+	menu.interaction = interaction
+	interaction.menu = menu
+	layer.add_child(menu)
 
 func _process(_delta: float) -> void:
 	for side in 2:
@@ -50,40 +65,37 @@ func _process(_delta: float) -> void:
 		ghosts[side].rotation.y = players[1 - side].rotation.y
 
 func _ghost(color: Color) -> Node3D:
-	var shader := Shader.new()
-	shader.code = "shader_type spatial; render_mode unshaded, depth_test_disabled, blend_mix, cull_back; uniform vec4 tint : source_color; void fragment() { float rim = 1.0 - abs(dot(NORMAL, VIEW)); ALBEDO = tint.rgb; ALPHA = clamp(0.12 + smoothstep(0.35, 0.8, rim), 0.0, 1.0); }"
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	material.set_shader_parameter("tint", color.lightened(0.2))
-	var ghost := Node3D.new()
-	var body := CapsuleMesh.new()
-	body.radius = 0.3
-	body.height = 1.25
-	var head := SphereMesh.new()
-	head.radius = 0.24
-	head.height = 0.48
-	var visor := BoxMesh.new()
-	visor.size = Vector3(0.3, 0.08, 0.1)
-	for part in [[body, Vector3(0, 0.65, 0)], [head, Vector3(0, 1.52, 0)], [visor, Vector3(0, 1.55, -0.24)]]:
-		var visual := MeshInstance3D.new()
-		visual.mesh = part[0]
-		visual.position = part[1]
-		visual.material_override = material
-		ghost.add_child(visual)
+	var ghost := Avatar.new()
+	ghost.setup(color)
 	add_child(ghost)
 	return ghost
 
 func _build_light() -> void:
 	var env := Environment.new()
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.glow_bloom = 0.1
+	env.ssao_enabled = true
+	env.ssil_enabled = true
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.02
+	env.fog_enabled = true
+	env.fog_density = 0.008
+	env.fog_light_color = Color(0.2, 0.2, 0.24)
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 1.08
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.12, 0.12, 0.13)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.75, 0.75, 0.78)
-	env.ambient_light_energy = 0.6
+	env.ambient_light_energy = 0.35
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, 35, 0)
-	sun.light_energy = 0.8
+	sun.light_energy = 0.9
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 60.0
 	add_child(sun)
