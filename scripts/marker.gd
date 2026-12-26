@@ -4,6 +4,7 @@ func _ready() -> void:
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.albedo_color = Color(0.2, 0.9, 1.0)
+	material.no_depth_test = true
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.28
 	ring.outer_radius = 0.34
