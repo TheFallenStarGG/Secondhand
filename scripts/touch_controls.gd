@@ -1,14 +1,21 @@
 extends Control
 
 signal look(delta: Vector2)
+signal offer_pressed
+signal offer_released
+signal marker_pressed
+signal marker_dragged(pixels: float)
 
 const STICK_RADIUS := 110.0
 const JUMP_RADIUS := 75.0
+const BUTTON_RADIUS := 70.0
 
 var move := Vector2.ZERO
 var move_finger := -1
 var look_finger := -1
 var jump_finger := -1
+var offer_finger := -1
+var marker_finger := -1
 var jump_queued := false
 var origin := Vector2.ZERO
 var knob := Vector2.ZERO
@@ -26,6 +33,12 @@ func take_jump() -> bool:
 func _jump_center() -> Vector2:
 	return size - Vector2(170, 150)
 
+func _offer_center() -> Vector2:
+	return size - Vector2(170, 345)
+
+func _marker_center() -> Vector2:
+	return size - Vector2(365, 150)
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -38,13 +51,21 @@ func _input(event: InputEvent) -> void:
 			knob = origin + offset
 			move = offset / STICK_RADIUS
 			queue_redraw()
-		elif event.index == look_finger:
+		elif event.index == marker_finger:
+			marker_dragged.emit(event.relative.x)
+		elif event.index == look_finger or event.index == offer_finger or event.index == jump_finger:
 			look.emit(event.relative)
 
 func _press(index: int, at: Vector2) -> void:
 	if at.distance_to(_jump_center()) <= JUMP_RADIUS * 1.3:
 		jump_finger = index
 		jump_queued = true
+	elif at.distance_to(_offer_center()) <= BUTTON_RADIUS * 1.2 and offer_finger == -1:
+		offer_finger = index
+		offer_pressed.emit()
+	elif at.distance_to(_marker_center()) <= BUTTON_RADIUS * 1.2 and marker_finger == -1:
+		marker_finger = index
+		marker_pressed.emit()
 	elif at.x < size.x * 0.45 and move_finger == -1:
 		move_finger = index
 		origin = at
@@ -61,6 +82,11 @@ func _release(index: int) -> void:
 		look_finger = -1
 	if index == jump_finger:
 		jump_finger = -1
+	if index == offer_finger:
+		offer_finger = -1
+		offer_released.emit()
+	if index == marker_finger:
+		marker_finger = -1
 	queue_redraw()
 
 func _draw() -> void:
@@ -71,3 +97,9 @@ func _draw() -> void:
 	draw_circle(tip, 50, Color(1, 1, 1, 0.4))
 	draw_circle(_jump_center(), JUMP_RADIUS, Color(1, 1, 1, 0.45 if jump_finger != -1 else 0.25))
 	draw_string(ThemeDB.fallback_font, _jump_center() + Vector2(-38, 10), "JUMP", HORIZONTAL_ALIGNMENT_LEFT, -1, 30)
+	_button(_offer_center(), "OFFER", offer_finger != -1)
+	_button(_marker_center(), "MARK", marker_finger != -1)
+
+func _button(center: Vector2, title: String, pressed: bool) -> void:
+	draw_circle(center, BUTTON_RADIUS, Color(1, 1, 1, 0.45 if pressed else 0.25))
+	draw_string(ThemeDB.fallback_font, center + Vector2(-BUTTON_RADIUS, 10), title, HORIZONTAL_ALIGNMENT_CENTER, BUTTON_RADIUS * 2.0, 28)
