@@ -7,6 +7,8 @@ signal marker_pressed
 signal marker_dragged(pixels: float)
 signal switch_pressed
 signal restart_pressed
+signal undo_pressed
+signal next_pressed
 
 const STICK_RADIUS := 110.0
 const JUMP_RADIUS := 75.0
@@ -47,6 +49,12 @@ func _switch_rect() -> Rect2:
 func _restart_rect() -> Rect2:
 	return Rect2(size.x - 450, 20, 200, 80)
 
+func _undo_rect() -> Rect2:
+	return Rect2(size.x - 670, 20, 200, 80)
+
+func _next_rect() -> Rect2:
+	return Rect2(size.x - 890, 20, 200, 80)
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -69,6 +77,10 @@ func _press(index: int, at: Vector2) -> void:
 		switch_pressed.emit()
 	elif _restart_rect().has_point(at):
 		restart_pressed.emit()
+	elif _undo_rect().has_point(at):
+		undo_pressed.emit()
+	elif _next_rect().has_point(at):
+		next_pressed.emit()
 	elif at.distance_to(_jump_center()) <= JUMP_RADIUS * 1.3:
 		jump_finger = index
 		jump_queued = true
@@ -114,6 +126,8 @@ func _draw() -> void:
 
 	_top(_switch_rect(), "SWITCH")
 	_top(_restart_rect(), "RESTART")
+	_top(_undo_rect(), "UNDO")
+	_top(_next_rect(), "NEXT")
 
 func _top(rect: Rect2, title: String) -> void:
 	draw_rect(rect, Color(1, 1, 1, 0.25))
