@@ -19,6 +19,9 @@ var countdown := -1.0
 var message := ""
 var message_time := 0.0
 var complete := false
+var done_time := 0.0
+var history: Array = []
+var votes: Array = [false, false]
 
 func _ready() -> void:
 	if touch:
@@ -28,6 +31,8 @@ func _ready() -> void:
 		touch.marker_dragged.connect(_on_marker_drag)
 		touch.switch_pressed.connect(switch_side)
 		touch.restart_pressed.connect(restart)
+		touch.undo_pressed.connect(undo)
+		touch.next_pressed.connect(next_chamber)
 	players[side].camera.make_current()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -38,6 +43,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			switch_side()
 		elif event.physical_keycode == KEY_R:
 			restart()
+		elif event.physical_keycode == KEY_Z:
+			undo()
+		elif event.physical_keycode == KEY_N:
+			next_chamber()
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not event is InputEventMouseButton:
 		return
 	if event.button_index == MOUSE_BUTTON_LEFT:
@@ -68,6 +77,35 @@ func switch_side() -> void:
 func restart() -> void:
 	get_tree().reload_current_scene()
 
+func next_chamber() -> void:
+	Engine.set_meta("level", (int(Engine.get_meta("level", 0)) + 1) % 3)
+	restart()
+
+func undo() -> void:
+	if history.is_empty():
+		say("Nothing to undo")
+		return
+	votes[side] = true
+	if not votes[1 - side]:
+		say("Undo requested. Partner must press Undo too")
+		return
+	for state in history.pop_back():
+		var object = state[0]
+		object.apply_factor(state[2])
+		object.side = state[3]
+		object.global_transform = state[1]
+		object.linear_velocity = Vector3.ZERO
+		object.angular_velocity = Vector3.ZERO
+		object.sleeping = false
+	offers = [null, null]
+	votes = [false, false]
+	complete = false
+	done_time = 0.0
+	target = null
+	for object in chamber.objects:
+		object.set_state(0)
+	say("Rewound")
+
 func press_offer() -> void:
 	if offers[side]:
 		offers[side].set_state(0)
@@ -90,7 +128,7 @@ func _cast() -> Dictionary:
 func place_marker() -> void:
 	var hit := _cast()
 	if hit:
-		markers[side].place(hit.position, hit.normal, -players[side].camera.global_basis.z)
+		markers[side].place(chamber.snap(hit.position), hit.normal, -players[side].camera.global_basis.z)
 
 func distance_to(object: Node3D, who: int) -> float:
 	var offset: Vector3 = object.global_position - players[who].global_position
@@ -125,7 +163,12 @@ func _physics_process(delta: float) -> void:
 			if not markers[side].visible:
 				say("Place your marker so something can arrive")
 	_run_countdown(delta)
+	chamber.update_doors(delta, players)
 	complete = complete or (chamber.in_exit(players[0].global_position, 0) and chamber.in_exit(players[1].global_position, 1))
+	if complete:
+		done_time += delta
+		if done_time > 4.0:
+			next_chamber()
 
 func _run_countdown(delta: float) -> void:
 	if not (offers[0] and offers[1] and markers[0].visible and markers[1].visible):
@@ -151,6 +194,11 @@ func _swap() -> void:
 		factors.append(factor)
 		targets.append(place)
 	if ok:
+		var snapshot: Array = []
+		for object in chamber.objects:
+			snapshot.append([object, object.global_transform, object.scale_factor, object.side])
+		history.append(snapshot)
+		votes = [false, false]
 		for from in 2:
 			Swap.move(offers[from], targets[from], factors[from], "B" if from == 0 else "A")
 		say("Traded!")
