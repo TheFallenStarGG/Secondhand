@@ -1,6 +1,7 @@
 extends Node3D
 
 const Tradeable = preload("res://scripts/tradeable.gd")
+const Art = preload("res://scripts/art.gd")
 const OFFSET := Vector3(1000, 0, 0)
 
 var title := ""
@@ -27,6 +28,10 @@ func snap(point: Vector3) -> Vector3:
 			var centre: Vector3 = spot + OFFSET * side
 			if point.distance_to(centre) < 0.8:
 				return centre
+	for d in doors:
+		var centre: Vector3 = OFFSET * d.side
+		if abs(point.x - centre.x) < 2.0 and abs(point.z - d.z) < 0.8 and point.y < 0.3:
+			return Vector3(point.x, 0, d.z)
 	return point
 
 func shell(side: int, width: float, front: float, back: float) -> void:
@@ -57,7 +62,8 @@ func shell(side: int, width: float, front: float, back: float) -> void:
 		lamp.position = o + Vector3(0, 5.2, z)
 		lamp.light_color = t
 		lamp.omni_range = 14.0
-		lamp.light_energy = 0.8
+		lamp.light_energy = 2.2
+		lamp.shadow_enabled = true
 		add_child(lamp)
 
 const DARKWOOD := Color(0.28, 0.19, 0.12)
@@ -66,13 +72,16 @@ func floor_slab(side: int, width: float, front: float, back: float, top: float) 
 	var body := box(OFFSET * side + Vector3(0, top / 2.0 - 0.5, (front + back) / 2.0), Vector3(width, top + 1.0, front - back), tint(side))
 	var visual: MeshInstance3D = body.get_child(0)
 	var material: StandardMaterial3D = visual.material_override
-	var image := Image.create_empty(2, 2, false, Image.FORMAT_RGB8)
-	image.fill(Color(0.7, 0.7, 0.7))
-	image.set_pixel(0, 0, Color(0.5, 0.5, 0.5))
-	image.set_pixel(1, 1, Color(0.5, 0.5, 0.5))
-	material.albedo_texture = ImageTexture.create_from_image(image)
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	material.uv1_triplanar = true
+	var image := Image.create_empty(64, 64, true, Image.FORMAT_RGB8)
+	image.fill(Color(0.45, 0.45, 0.45))
+	for x in 2:
+		for y in 2:
+			var shade := 1.0 if (x + y) % 2 == 0 else 0.78
+			image.fill_rect(Rect2i(x * 32 + 1, y * 32 + 1, 30, 30), Color(shade, shade, shade))
+	image.generate_mipmaps()
+	material.detail_enabled = true
+	material.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	material.detail_albedo = ImageTexture.create_from_image(image)
 	material.uv1_world_triplanar = true
 	material.uv1_scale = Vector3(0.5, 0.5, 0.5)
 	if top > 0.0:
@@ -97,11 +106,11 @@ func decor(at: Vector3, size: Vector3, color: Color, glow := false) -> MeshInsta
 	return visual
 
 func _visual(size: Vector3, color: Color, glow: bool) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
+	var mesh := Art.rounded(size, 0.08)
+	var material := Art.material(color, "wood" if color.r > color.b * 1.6 and size.x < 2.0 else ("brick" if size.y >= 6.0 else "plaster"))
 	if glow:
+		material.albedo_texture = null
+		material.albedo_color = color
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var visual := MeshInstance3D.new()
 	visual.mesh = mesh
@@ -150,12 +159,14 @@ func update_doors(delta: float, players: Array) -> void:
 		var weight := 0.0
 		var lift := 0.0
 		for object in objects:
+			if object.freeze:
+				continue
 			var extent: Vector3 = object.global_basis.x.abs() * object.current_size().x + object.global_basis.y.abs() * object.current_size().y + object.global_basis.z.abs() * object.current_size().z
 			var at: Vector3 = object.global_position
 			var bottom := at.y - extent.y / 2.0
 			if abs(at.x - d.plate.x) < 1.75 and abs(at.z - d.plate.z) < 1.75 and abs(bottom) < 0.3:
 				weight += object.mass
-			if abs(at.x - centre.x) < 2.0 and abs(at.z - centre.z) < extent.z / 2.0 + 0.2 and bottom < 0.3:
+			if abs(at.x - centre.x) < 2.0 and abs(at.z - centre.z) < extent.z / 2.0 + 0.05 and bottom < 0.3:
 				lift = max(lift, at.y + extent.y / 2.0 + 0.02)
 		if d.need > 0.0:
 			d.label.text = "%d / %d kg" % [roundi(weight), roundi(d.need)]
