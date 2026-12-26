@@ -45,6 +45,21 @@ jobs:
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > "$HOME/.config/godot/editor_settings-${GODOT}.tres"
           sed -i "s/^version\/code=.*/version\/code=${GITHUB_RUN_NUMBER}/; s/^version\/name=.*/version\/name=\"0.1.${GITHUB_RUN_NUMBER}\"/" export_presets.cfg
 
+      - name: Fetch textures
+        run: |
+          mkdir -p textures
+          for pair in wood:Wood049 metal:Metal032 plaster:Concrete034 brick:Bricks059 stone:Rock030; do
+            name=${pair%:*}
+            id=${pair#*:}
+            if curl -fsSL --retry 3 -A "Mozilla/5.0" "https://ambientcg.com/get?file=${id}_1K-JPG.zip" -o "$RUNNER_TEMP/$name.zip" && unzip -oq "$RUNNER_TEMP/$name.zip" -d "$RUNNER_TEMP/$name"; then
+              cp "$RUNNER_TEMP/$name"/*_Color.jpg "textures/${name}_color.jpg"
+              cp "$RUNNER_TEMP/$name"/*_NormalGL.jpg "textures/${name}_normal.jpg"
+              cp "$RUNNER_TEMP/$name"/*_Roughness.jpg "textures/${name}_rough.jpg"
+            else
+              echo "::warning::Texture $id failed to download"
+            fi
+          done
+
       - name: Export APK and EXE
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/release.keystore
