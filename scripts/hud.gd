@@ -26,7 +26,7 @@ func _process(_delta: float) -> void:
 	var side: int = interaction.side
 	status.text = "Side %s\nYou: %s\nPartner: %s" % ["A" if side == 0 else "B", "locked" if interaction.offers[side] else "not locked", "locked" if interaction.offers[1 - side] else "not locked"]
 	if not interaction.touch:
-		status.text += "\nTab: switch | R: restart | Z: undo | N: next"
+		status.text += "\nTab: switch | R: restart | Z: undo | E: grab | Q: ping | Esc: menu"
 	var chamber = interaction.chamber
 	status.text += "\n\n%s\n%s" % [chamber.title, chamber.hint]
 	var lines: Array[String] = []
@@ -39,6 +39,8 @@ func _process(_delta: float) -> void:
 		var distance: float = interaction.distance_to(object, side)
 		var factor: float = object.factor_at(distance)
 		lines.append("%s | %.1f m away\nPartner gets %.2f m, %d kg" % [object.display_name, distance, object.longest_side() * factor, roundi(object.base_mass * pow(factor, 3))])
+	if interaction.inbox_time[side] > 0.0:
+		lines.append("Partner says: " + interaction.inbox[side])
 	if interaction.message_time > 0.0:
 		lines.append(interaction.message)
 	readout.text = "\n".join(lines)
