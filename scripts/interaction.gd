@@ -22,6 +22,10 @@ var complete := false
 var done_time := 0.0
 var history: Array = []
 var votes: Array = [false, false]
+var carried: Array = [null, null]
+var inbox: Array = ["", ""]
+var inbox_time: Array = [0.0, 0.0]
+var menu
 
 func _ready() -> void:
 	if touch:
@@ -32,7 +36,9 @@ func _ready() -> void:
 		touch.switch_pressed.connect(switch_side)
 		touch.restart_pressed.connect(restart)
 		touch.undo_pressed.connect(undo)
-		touch.next_pressed.connect(next_chamber)
+		touch.menu_pressed.connect(toggle_menu)
+		touch.grab_pressed.connect(grab)
+		touch.ping_pressed.connect(ping)
 	players[side].camera.make_current()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -47,6 +53,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			undo()
 		elif event.physical_keycode == KEY_N:
 			next_chamber()
+		elif event.physical_keycode == KEY_E:
+			grab()
+		elif event.physical_keycode == KEY_Q:
+			ping()
+		elif event.physical_keycode == KEY_ESCAPE or event.physical_keycode == KEY_M:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			toggle_menu()
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not event is InputEventMouseButton:
 		return
 	if event.button_index == MOUSE_BUTTON_LEFT:
@@ -77,6 +90,70 @@ func switch_side() -> void:
 func restart() -> void:
 	get_tree().reload_current_scene()
 
+func toggle_menu() -> void:
+	release_offer()
+	menu.toggle()
+
+func send(text: String) -> void:
+	inbox[1 - side] = text
+	inbox_time[1 - side] = 20.0
+	say("Sent: " + text)
+
+func drop(who: int) -> void:
+	var object = carried[who]
+	if object:
+		object.freeze = false
+		object.collision_layer = 1
+		object.sleeping = false
+		carried[who] = null
+
+func grab() -> void:
+	if carried[side]:
+		drop(side)
+	elif target and target.current_size().length() < 1.4 and distance_to(target, side) < 2.5:
+		carried[side] = target
+		target.freeze = true
+		target.collision_layer = 0
+	else:
+		say("Only small things, up close")
+
+func ping() -> void:
+	var hit := _cast()
+	if not hit:
+		return
+	for who in 2:
+		var beacon := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.03
+		mesh.bottom_radius = 0.18
+		mesh.height = 1.2
+		beacon.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = Color(1.0, 0.3, 0.8)
+		material.no_depth_test = true
+		beacon.material_override = material
+		chamber.add_child(beacon)
+		beacon.position = hit.position + Vector3(1000.0 * (who - side), 0.7, 0)
+		var tween := beacon.create_tween()
+		tween.tween_property(beacon, "scale", Vector3(1.5, 1, 1.5), 0.4).set_trans(Tween.TRANS_SINE)
+		tween.tween_interval(6.0)
+		tween.tween_callback(beacon.queue_free)
+
+func _carry() -> void:
+	for who in 2:
+		var object = carried[who]
+		if object:
+			var camera: Camera3D = players[who].camera
+			var from := camera.global_position
+			var to := from - camera.global_basis.z * 1.4
+			var query := PhysicsRayQueryParameters3D.create(from, to)
+			query.exclude = [players[who].get_rid()]
+			var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
+			if hit:
+				to = hit.position + hit.normal * object.current_size().length() * 0.5
+			object.global_position = to
+
 func next_chamber() -> void:
 	Engine.set_meta("level", (int(Engine.get_meta("level", 0)) + 1) % 3)
 	restart()
@@ -89,6 +166,8 @@ func undo() -> void:
 	if not votes[1 - side]:
 		say("Undo requested. Partner must press Undo too")
 		return
+	drop(0)
+	drop(1)
 	for state in history.pop_back():
 		var object = state[0]
 		object.apply_factor(state[2])
@@ -118,15 +197,17 @@ func release_offer() -> void:
 	holding = false
 	progress = 0.0
 
-func _cast() -> Dictionary:
+func _cast(skip = null) -> Dictionary:
 	var camera: Camera3D = players[side].camera
 	var from := camera.global_position
 	var query := PhysicsRayQueryParameters3D.create(from, from - camera.global_basis.z * REACH)
 	query.exclude = [players[side].get_rid()]
+	if skip:
+		query.exclude = [players[side].get_rid(), skip.get_rid()]
 	return camera.get_world_3d().direct_space_state.intersect_ray(query)
 
 func place_marker() -> void:
-	var hit := _cast()
+	var hit := _cast(offers[side])
 	if hit:
 		markers[side].place(chamber.snap(hit.position), hit.normal, -players[side].camera.global_basis.z)
 
@@ -141,6 +222,9 @@ func say(text: String) -> void:
 
 func _physics_process(delta: float) -> void:
 	message_time -= delta
+	for who in 2:
+		inbox_time[who] -= delta
+	_carry()
 	if not touch and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		release_offer()
 	var hit := _cast()
@@ -182,6 +266,8 @@ func _run_countdown(delta: float) -> void:
 		_swap()
 
 func _swap() -> void:
+	drop(0)
+	drop(1)
 	var leaving: Array[RID] = [offers[0].get_rid(), offers[1].get_rid()]
 	var factors: Array = []
 	var targets: Array = []
