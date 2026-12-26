@@ -5,6 +5,8 @@ signal offer_pressed
 signal offer_released
 signal marker_pressed
 signal marker_dragged(pixels: float)
+signal switch_pressed
+signal restart_pressed
 
 const STICK_RADIUS := 110.0
 const JUMP_RADIUS := 75.0
@@ -39,6 +41,12 @@ func _offer_center() -> Vector2:
 func _marker_center() -> Vector2:
 	return size - Vector2(365, 150)
 
+func _switch_rect() -> Rect2:
+	return Rect2(size.x - 230, 20, 200, 80)
+
+func _restart_rect() -> Rect2:
+	return Rect2(size.x - 450, 20, 200, 80)
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -57,7 +65,11 @@ func _input(event: InputEvent) -> void:
 			look.emit(event.relative)
 
 func _press(index: int, at: Vector2) -> void:
-	if at.distance_to(_jump_center()) <= JUMP_RADIUS * 1.3:
+	if _switch_rect().has_point(at):
+		switch_pressed.emit()
+	elif _restart_rect().has_point(at):
+		restart_pressed.emit()
+	elif at.distance_to(_jump_center()) <= JUMP_RADIUS * 1.3:
 		jump_finger = index
 		jump_queued = true
 	elif at.distance_to(_offer_center()) <= BUTTON_RADIUS * 1.2 and offer_finger == -1:
@@ -99,6 +111,13 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font, _jump_center() + Vector2(-38, 10), "JUMP", HORIZONTAL_ALIGNMENT_LEFT, -1, 30)
 	_button(_offer_center(), "OFFER", offer_finger != -1)
 	_button(_marker_center(), "MARK", marker_finger != -1)
+
+	_top(_switch_rect(), "SWITCH")
+	_top(_restart_rect(), "RESTART")
+
+func _top(rect: Rect2, title: String) -> void:
+	draw_rect(rect, Color(1, 1, 1, 0.25))
+	draw_string(ThemeDB.fallback_font, rect.position + Vector2(0, 50), title, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 28)
 
 func _button(center: Vector2, title: String, pressed: bool) -> void:
 	draw_circle(center, BUTTON_RADIUS, Color(1, 1, 1, 0.45 if pressed else 0.25))
