@@ -3,26 +3,47 @@ extends Node3D
 const Player = preload("res://scripts/player.gd")
 const TouchControls = preload("res://scripts/touch_controls.gd")
 
+const Tradeable = preload("res://scripts/tradeable.gd")
+const Marker = preload("res://scripts/marker.gd")
+const Interaction = preload("res://scripts/interaction.gd")
+const Hud = preload("res://scripts/hud.gd")
+
 const ROOM := 10.0
 const HEIGHT := 4.0
 
 func _ready() -> void:
 	_build_light()
 	_build_room()
+	_add_object(1, "Shipping box", Vector3(2, 2, 2), 80.0, Vector3(-2.8, 1.0, -2.5), Color(0.65, 0.45, 0.25))
+	_add_object(2, "Small box", Vector3(0.5, 0.5, 0.5), 5.0, Vector3(2.5, 0.25, -1.0), Color(0.7, 0.3, 0.25))
+	_add_object(3, "Plank", Vector3(3, 0.2, 0.6), 15.0, Vector3(1.0, 0.1, -3.8), Color(0.55, 0.38, 0.2))
+	var marker := Marker.new()
+	add_child(marker)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var player := Player.new()
 	player.position = Vector3(0, 0.1, 3)
+	var touch = null
 	if OS.has_feature("mobile"):
-		var touch := TouchControls.new()
+		touch = TouchControls.new()
 		layer.add_child(touch)
 		player.touch = touch
-	else:
-		var hint := Label.new()
-		hint.text = "Click to play  |  WASD move  |  Space jump  |  Esc release mouse"
-		hint.position = Vector2(20, 16)
-		layer.add_child(hint)
 	add_child(player)
+	var interaction := Interaction.new()
+	interaction.player = player
+	interaction.camera = player.camera
+	interaction.marker = marker
+	interaction.touch = touch
+	player.add_child(interaction)
+	var hud := Hud.new()
+	hud.interaction = interaction
+	layer.add_child(hud)
+
+func _add_object(id: int, title: String, size: Vector3, weight: float, at: Vector3, color: Color) -> void:
+	var object := Tradeable.new()
+	object.setup(id, title, size, weight, color)
+	object.position = at
+	add_child(object)
 
 func _build_light() -> void:
 	var env := Environment.new()
