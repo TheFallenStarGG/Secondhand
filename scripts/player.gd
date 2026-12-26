@@ -7,6 +7,8 @@ const MOUSE_SENSITIVITY := 0.0025
 const TOUCH_SENSITIVITY := 0.005
 
 var touch = null
+var active := true
+var spawn := Vector3.ZERO
 var camera: Camera3D
 
 func _ready() -> void:
@@ -20,13 +22,13 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.position.y = 1.55
 	camera.fov = 75
+	camera.far = 200.0
 	add_child(camera)
-	camera.make_current()
 	if touch:
 		touch.look.connect(_on_touch_look)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if touch:
+	if touch or not active:
 		return
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseButton and event.pressed and not captured:
@@ -37,7 +39,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_turn(event.relative * MOUSE_SENSITIVITY)
 
 func _on_touch_look(delta: Vector2) -> void:
-	_turn(delta * TOUCH_SENSITIVITY)
+	if active:
+		_turn(delta * TOUCH_SENSITIVITY)
 
 func _turn(amount: Vector2) -> void:
 	rotation.y -= amount.x
@@ -46,7 +49,9 @@ func _turn(amount: Vector2) -> void:
 func _physics_process(delta: float) -> void:
 	var input := Vector2.ZERO
 	var jump := false
-	if touch:
+	if not active:
+		pass
+	elif touch:
 		input = touch.move
 		jump = touch.take_jump()
 	else:
@@ -63,5 +68,5 @@ func _physics_process(delta: float) -> void:
 		velocity.y = sqrt(2.0 * GRAVITY * JUMP_HEIGHT)
 	move_and_slide()
 	if position.y < -10.0:
-		position = Vector3(0, 0.1, 3)
+		position = spawn
 		velocity = Vector3.ZERO
