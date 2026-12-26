@@ -2,35 +2,44 @@ extends Control
 
 var interaction
 var readout: Label
+var status: Label
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	readout = Label.new()
+	status = _label(24)
+	status.position = Vector2(20, 20)
+	readout = _label(30)
 	readout.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	readout.offset_top = 60
+	readout.offset_top = 130
 	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	readout.add_theme_font_size_override("font_size", 30)
-	readout.add_theme_constant_override("outline_size", 8)
-	readout.add_theme_color_override("font_outline_color", Color.BLACK)
-	add_child(readout)
-	if not interaction.touch:
-		var hint := Label.new()
-		hint.text = "Click to play | WASD | Space | Hold left click: offer | Right click: marker | Scroll: rotate | Esc"
-		hint.position = Vector2(20, 16)
-		add_child(hint)
+
+func _label(font: int) -> Label:
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", font)
+	label.add_theme_constant_override("outline_size", 8)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	add_child(label)
+	return label
 
 func _process(_delta: float) -> void:
-	var object = interaction.locked if interaction.locked else interaction.target
+	var side: int = interaction.side
+	status.text = "Side %s\nYou: %s\nPartner: %s" % ["A" if side == 0 else "B", "locked" if interaction.offers[side] else "not locked", "locked" if interaction.offers[1 - side] else "not locked"]
+	if not interaction.touch:
+		status.text += "\nTab: switch | R: restart"
+	var lines: Array[String] = []
+	if interaction.complete:
+		lines.append("CHAMBER COMPLETE!")
+	if interaction.countdown > 0.0:
+		lines.append("Swapping in %d" % ceili(interaction.countdown))
+	var object = interaction.offers[side] if interaction.offers[side] else interaction.target
 	if object:
-		var distance: float = interaction.distance_to(object)
+		var distance: float = interaction.distance_to(object, side)
 		var factor: float = object.factor_at(distance)
-		var title: String = object.display_name
-		if interaction.locked:
-			title += " (LOCKED)"
-		readout.text = "%s\n%.1f m away\nPartner gets %.2f m (x%.2f)" % [title, distance, object.longest_side() * factor, factor]
-	else:
-		readout.text = ""
+		lines.append("%s | %.1f m away\nPartner gets %.2f m (x%.2f)" % [object.display_name, distance, object.longest_side() * factor, factor / object.scale_factor])
+	if interaction.message_time > 0.0:
+		lines.append(interaction.message)
+	readout.text = "\n".join(lines)
 	queue_redraw()
 
 func _draw() -> void:
