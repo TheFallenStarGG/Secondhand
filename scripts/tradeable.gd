@@ -1,5 +1,6 @@
 extends RigidBody3D
 
+const Art = preload("res://scripts/art.gd")
 const WOOD := Color(0.62, 0.42, 0.22)
 const DARK := Color(0.32, 0.2, 0.11)
 const IRON := Color(0.25, 0.27, 0.3)
@@ -83,28 +84,42 @@ func _rebuild() -> void:
 			_part(1, Vector3(0, -0.05, 0), Vector3(0.6, 0.5, 0.6), STONE)
 			_part(0, Vector3(0, 0.12, 0), Vector3(0.9, 0.1, 0.35), STONE)
 			_part(2, Vector3(0, 0.35, 0), Vector3(0.55, 0.3, 0.55), STONE.lightened(0.15))
+	if kind == "crate" or kind == "girder":
+		for x in [-0.44, 0.44]:
+			for y in [-0.44, 0.44]:
+				for z in [-0.49, 0.49]:
+					_part(2, Vector3(x, y, z), Vector3.ONE * 0.07 / current_size(), IRON)
 	_build_trim()
 
 func _part(shape: int, at: Vector3, size: Vector3, color: Color) -> void:
-	var mesh: PrimitiveMesh = BoxMesh.new()
-	if shape == 1:
+	var mesh: Mesh
+	var extent := size * current_size()
+	if shape == 0:
+		mesh = Art.rounded(extent, 0.04)
+	elif shape == 1:
 		var cylinder := CylinderMesh.new()
+		cylinder.radial_segments = 48
 		cylinder.top_radius = 0.5
 		cylinder.bottom_radius = 0.5
 		cylinder.height = 1.0
 		mesh = cylinder
 	elif shape == 2:
 		var sphere := SphereMesh.new()
-		sphere.radial_segments = 9
-		sphere.rings = 5
 		mesh = sphere
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
+	if shape == 2 and kind == "boulder":
+		mesh = Art.rock(Vector3.ONE)
+	var type := "stone"
+	if color.r > color.b * 1.6:
+		type = "wood"
+	if kind in ["anvil", "girder"] or color == IRON:
+		type = "metal"
+	var material := Art.material(color, type)
 	var visual := MeshInstance3D.new()
 	visual.mesh = mesh
 	visual.material_override = material
 	visual.position = at * current_size()
-	visual.scale = size * current_size()
+	if shape != 0:
+		visual.scale = extent
 	add_child(visual)
 
 func _build_trim() -> void:
