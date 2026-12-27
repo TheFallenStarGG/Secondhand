@@ -4,6 +4,7 @@ config_version=5
 
 config/name="Secondhand"
 run/main_scene="res://main.tscn"
+config/project_settings_override="user://renderer.cfg"
 
 [autoload]
 
