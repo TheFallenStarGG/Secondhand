@@ -5,6 +5,10 @@ config_version=5
 config/name="Secondhand"
 run/main_scene="res://main.tscn"
 
+[autoload]
+
+Net="*res://scripts/net.gd"
+
 [display]
 
 window/size/viewport_width=1280
