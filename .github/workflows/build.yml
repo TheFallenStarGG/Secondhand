@@ -65,6 +65,15 @@ jobs:
           curl -fsSL --retry 3 "https://github.com/godotengine/webrtc-native/releases/download/1.2.2-stable/godot-extension-webrtc_native.zip" -o "$RUNNER_TEMP/webrtc.zip"
           unzip -oq "$RUNNER_TEMP/webrtc.zip" -d .
 
+      - name: Fetch voice plugin
+        run: |
+          curl -fsSL --retry 3 "https://github.com/goatchurchprime/two-voip-godot-4/releases/download/v6.6/TwoVoIP.zip" -o "$RUNNER_TEMP/voip.zip"
+          unzip -oq "$RUNNER_TEMP/voip.zip" -d "$RUNNER_TEMP/voip"
+          manifest=$(find "$RUNNER_TEMP/voip" -name '*.gdextension' | head -n 1)
+          test -n "$manifest"
+          mkdir -p addons/twovoip
+          cp -r "$(dirname "$manifest")/." addons/twovoip/
+
       - name: Set server address
         env:
           SIGNAL_URL: ${{ vars.SIGNAL_URL }}
