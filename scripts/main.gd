@@ -2,7 +2,7 @@ extends Node3D
 
 const Player = preload("res://scripts/player.gd")
 const TouchControls = preload("res://scripts/touch_controls.gd")
-const Chambers = [preload("res://scripts/chamber_1.gd"), preload("res://scripts/chamber_2.gd"), preload("res://scripts/chamber_3.gd")]
+const Chambers = [preload("res://scripts/chamber_1.gd"), preload("res://scripts/chamber_2.gd"), preload("res://scripts/chamber_3.gd"), preload("res://scripts/chamber_4.gd")]
 const Marker = preload("res://scripts/marker.gd")
 const Interaction = preload("res://scripts/interaction.gd")
 const Avatar = preload("res://scripts/avatar.gd")
