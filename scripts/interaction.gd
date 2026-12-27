@@ -111,8 +111,7 @@ func restart() -> void:
 	if _routed("restart"):
 		return
 	if Net.online:
-		Net.epoch += 1
-		Net.send_msg({"t": "load", "e": Net.epoch, "lv": int(Engine.get_meta("level", 0))})
+		Net.new_level(int(Engine.get_meta("level", 0)))
 	get_tree().reload_current_scene.call_deferred()
 
 func toggle_menu() -> void:
@@ -523,6 +522,8 @@ func _swap() -> void:
 		announce("Traded!")
 	else:
 		Input.vibrate_handheld(300)
+		if Net.online:
+			Net.send_msg({"t": "buzz"})
 		announce("Nothing moved: " + problem)
 	for from in 2:
 		offers[from] = null
