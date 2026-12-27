@@ -93,6 +93,8 @@ func _on_marker_drag(pixels: float) -> void:
 	markers[side].turn(pixels * 0.012)
 
 func switch_side() -> void:
+	if Net.online:
+		return
 	release_offer()
 	if target and target != offers[side]:
 		target.set_state(0)
@@ -301,6 +303,8 @@ func _update_previews() -> void:
 		ghost.visible = true
 
 func next_chamber() -> void:
+	if Net.online:
+		return
 	Engine.set_meta("level", (int(Engine.get_meta("level", 0)) + 1) % 3)
 	restart()
 
