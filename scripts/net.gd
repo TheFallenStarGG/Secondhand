@@ -13,6 +13,9 @@ var remote_pose: Array = []
 var notice := ""
 var waiting := 0.0
 var linger := 0.0
+var relay := false
+var since_pose := 0.0
+var last_pose: Array = []
 
 func _ready() -> void:
 	multiplayer.peer_connected.connect(_on_peer)
@@ -47,6 +50,8 @@ func cancel() -> void:
 	remote_pose = []
 	waiting = 0.0
 	linger = 0.0
+	relay = false
+	last_pose = []
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 
 func leave(reason := "") -> void:
@@ -60,10 +65,14 @@ func _fail(reason: String) -> void:
 	status.emit(reason)
 
 func _process(delta: float) -> void:
+	since_pose += delta
 	if waiting > 0.0 and not online:
 		waiting -= delta
 		if waiting <= 0.0:
-			_fail("Could not connect the two devices. Try again or switch network")
+			_fail("Could not connect the two devices")
+		elif side == 0 and conn and waiting < 17.0:
+			_send({"type": "relay"})
+			_use_relay()
 	if not socket:
 		return
 	socket.poll()
@@ -80,7 +89,9 @@ func _process(delta: float) -> void:
 			socket = null
 	elif socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
 		socket = null
-		if not online:
+		if relay:
+			leave("Lost connection to the server")
+		elif not online:
 			_fail("Lost connection to the server")
 
 func _handle(message: Dictionary) -> void:
@@ -98,8 +109,14 @@ func _handle(message: Dictionary) -> void:
 		"error":
 			_fail(message.text)
 		"left":
-			if not online:
+			if relay:
+				leave("Partner disconnected")
+			elif not online:
 				_fail("The other player left")
+		"relay":
+			_use_relay()
+		"pose":
+			remote_pose = [Vector3(message.x, message.y, message.z), message.yaw]
 
 func _start(ice: Array) -> void:
 	status.emit("Partner found. Connecting...")
@@ -120,6 +137,28 @@ func _start(ice: Array) -> void:
 	if side == 0:
 		conn.create_offer()
 
+func _use_relay() -> void:
+	var was := online
+	relay = true
+	online = true
+	conn = null
+	waiting = 0.0
+	linger = 0.0
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	if not was:
+		connected.emit()
+
+func send_pose(at: Vector3, yaw: float) -> void:
+	if not relay:
+		pose.rpc(at, yaw)
+		return
+	var now := [at.snapped(Vector3.ONE * 0.01), snappedf(yaw, 0.01)]
+	if since_pose < 0.1 or now == last_pose:
+		return
+	since_pose = 0.0
+	last_pose = now
+	_send({"type": "pose", "x": now[0].x, "y": now[0].y, "z": now[0].z, "yaw": now[1]})
+
 func _send(message: Dictionary) -> void:
 	if socket and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		socket.send_text(JSON.stringify(message))
@@ -133,11 +172,11 @@ func _on_candidate(media: String, index: int, label: String) -> void:
 
 func _on_peer(_id: int) -> void:
 	online = true
-	linger = 3.0
+	linger = 10.0
 	connected.emit()
 
 func _on_gone(_id: int) -> void:
-	if online:
+	if online and not relay:
 		leave.call_deferred("Partner disconnected")
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
