@@ -13,7 +13,6 @@ signal grab_pressed
 signal ping_pressed
 signal rotate_dragged(angles: Vector3)
 signal distance_dragged(metres: float)
-signal level_pressed
 signal reset_pressed
 
 const STICK_RADIUS := 85.0
@@ -60,7 +59,7 @@ func _buttons() -> Dictionary:
 		if Net.voice.push_to_talk:
 			list["TALK"] = [size - Vector2(100, 360), 40.0]
 	if editing:
-		var tools := ["ROTATE", "ROLL", "LEVEL", "SQUARE"]
+		var tools := ["ROTATE", "ROLL", "SQUARE"]
 		if holding:
 			tools.insert(2, "DIST")
 		for i in tools.size():
@@ -129,7 +128,6 @@ func _press(index: int, at: Vector2) -> void:
 			"PING": ping_pressed.emit()
 			"MENU": menu_pressed.emit()
 			"SWITCH": switch_pressed.emit()
-			"LEVEL": level_pressed.emit()
 			"SQUARE": reset_pressed.emit()
 			_: drag_fingers[index] = title
 		return
