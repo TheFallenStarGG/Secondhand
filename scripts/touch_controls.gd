@@ -18,6 +18,7 @@ signal reset_pressed
 
 const STICK_RADIUS := 85.0
 
+var lobby := false
 var move := Vector2.ZERO
 var move_finger := -1
 var look_finger := -1
@@ -52,6 +53,8 @@ func _buttons() -> Dictionary:
 		"MENU": [Vector2(size.x - 70, 56), 30.0],
 		"SWITCH": [Vector2(size.x - 148, 56), 30.0],
 	}
+	if lobby:
+		return {"JUMP": list["JUMP"], "MENU": list["MENU"]}
 	if Net.online:
 		list.erase("SWITCH")
 		if Net.voice.push_to_talk:
