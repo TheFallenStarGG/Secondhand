@@ -35,7 +35,9 @@ func _ready() -> void:
 			interaction.send(text)
 			toggle())
 	_button(grid, "Restart chamber", func(): interaction.restart())
-	_button(grid, "Next chamber", func(): interaction.next_chamber())
+	if not Net.online:
+		_button(grid, "Next chamber", func(): interaction.next_chamber())
+	_button(grid, "Main menu", func(): Net.leave())
 	visible = false
 
 func _button(grid: GridContainer, text: String, action: Callable) -> void:
