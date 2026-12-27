@@ -1,6 +1,6 @@
 extends Node
 
-const ROUTED := ["press_offer", "release_offer", "place_marker", "turn_marker", "grab", "push", "rotate_object", "reset_angle", "toggle_level", "undo", "restart"]
+const ROUTED := ["press_offer", "release_offer", "place_marker", "turn_marker", "grab", "push", "rotate_object", "reset_angle", "undo", "restart"]
 
 var game
 var timer := 0.0
@@ -131,24 +131,23 @@ func _encode() -> Dictionary:
 	var objects: Array = []
 	for object in game.chamber.objects:
 		objects.append([_transform(object.global_transform), object.scale_factor, object.side, object.collision_layer])
-	var shots: Array = []
 	var holds: Array = []
 	var markers: Array = []
 	for who in 2:
-		var shot: Dictionary = game.shots[who]
-		shots.append(null if shot.is_empty() else [_basis(shot.rel), shot.factor, shot.distance, shot.raw])
 		var hold: Dictionary = game.holds[who]
 		holds.append(null if hold.is_empty() else [_basis(hold.rel), snappedf(hold.gap, 0.001)])
 		markers.append([_transform(game.markers[who].global_transform), game.markers[who].visible])
 	var doors: Array = []
 	for door in game.chamber.doors:
-		doors.append([snappedf(door.panel.position.y, 0.01), door.label.text if door.label else ""])
+		doors.append(snappedf(door.panel.position.y, 0.01))
 	return {
-		"t": "s", "e": Net.epoch, "o": objects, "sh": shots, "h": holds, "m": markers, "d": doors,
+		"t": "s", "e": Net.epoch, "o": objects, "sh": game.shots.map(func(shot): return shot.get("factor")), "h": holds, "m": markers, "d": doors,
 		"off": [_index(game.offers[0]), _index(game.offers[1])],
 		"car": [_index(game.carried[0]), _index(game.carried[1])],
-		"cd": snappedf(game.countdown, 0.1), "c": game.complete, "lv": game.level.duplicate(),
+		"cd": [snappedf(game.countdowns[0], 0.1), snappedf(game.countdowns[1], 0.1)], "c": game.complete,
 		"pr": [snappedf(game.progress[0], 0.05), snappedf(game.progress[1], 0.05)],
+		"tx": game.chamber.labels.map(func(label): return label.text),
+		"sl": game.chamber.sends, "w": snappedf(game.chamber.water, 0.01),
 	}
 
 func _apply(data: Dictionary) -> void:
@@ -166,20 +165,19 @@ func _apply(data: Dictionary) -> void:
 		var carry := int(data.car[who])
 		game.offers[who] = all[offer] if offer >= 0 else null
 		game.carried[who] = all[carry] if carry >= 0 else null
-		var shot = data.sh[who]
-		game.shots[who] = {} if shot == null else {"rel": _to_basis(shot[0]), "factor": shot[1], "distance": shot[2], "raw": shot[3]}
+		game.shots[who] = {} if data.sh[who] == null else {"factor": data.sh[who]}
 		var hold = data.h[who]
 		game.holds[who] = {} if hold == null else {"rel": _to_basis(hold[0]), "gap": hold[1]}
 		game.markers[who].global_transform = _to_transform(data.m[who][0])
 		game.markers[who].visible = data.m[who][1]
-		game.level[who] = data.lv[who]
 	var held = game.carried[1]
 	game.players[1].load_weight = held.mass if held else 0.0
-	game.countdown = data.cd
+	game.countdowns = [data.cd[0], data.cd[1]]
 	game.complete = data.c
 	game.progress = [data.pr[0], data.pr[1]]
 	for i in game.chamber.doors.size():
-		var door: Dictionary = game.chamber.doors[i]
-		door.panel.position.y = data.d[i][0]
-		if door.label:
-			door.label.text = data.d[i][1]
+		game.chamber.doors[i].panel.position.y = data.d[i]
+	for i in game.chamber.labels.size():
+		game.chamber.labels[i].text = data.tx[i]
+	game.chamber.sends = int(data.sl)
+	game.chamber.set_water(data.w)
