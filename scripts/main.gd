@@ -73,12 +73,13 @@ func _process(delta: float) -> void:
 	if players.is_empty():
 		return
 	if Net.online:
-		Net.send_pose(players[Net.side].position, players[Net.side].rotation.y)
+		Net.send_pose(players[Net.side].position, players[Net.side].rotation.y, players[Net.side].camera.rotation.x)
 		if not Net.remote_pose.is_empty():
 			var other = players[1 - Net.side]
 			var blend: float = min(1.0, delta * 15.0)
 			other.position = other.position.lerp(Net.remote_pose[0], blend)
 			other.rotation.y = lerp_angle(other.rotation.y, Net.remote_pose[1], blend)
+			other.camera.rotation.x = lerp_angle(other.camera.rotation.x, Net.remote_pose[2], blend)
 	for side in 2:
 		var shift: Vector3 = Vector3(1000, 0, 0) * (2 * side - 1)
 		ghosts[side].position = players[1 - side].position + shift
