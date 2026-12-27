@@ -28,8 +28,9 @@ func current_size() -> Vector3:
 func longest_side() -> float:
 	return max(base_size.x, max(base_size.y, base_size.z))
 
-func factor_at(distance: float) -> float:
-	return clamp(scale_factor * 3.0 / max(distance, 0.01), 0.25, 4.0)
+func nearest_point(from: Vector3) -> Vector3:
+	var half := current_size() / 2.0
+	return global_transform * (global_transform.affine_inverse() * from).clamp(-half, half)
 
 func apply_factor(factor: float) -> void:
 	scale_factor = factor
