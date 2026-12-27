@@ -261,26 +261,43 @@ func _update_previews() -> void:
 				previews[from].visible = false
 			continue
 		if not previews[from]:
-			var made := MeshInstance3D.new()
-			made.mesh = BoxMesh.new()
-			var material := StandardMaterial3D.new()
-			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			material.cull_mode = BaseMaterial3D.CULL_DISABLED
-			made.material_override = material
+			var made := Node3D.new()
 			var front := Label3D.new()
 			front.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			front.no_depth_test = true
-			front.font_size = 48
+			front.font_size = 36
+			front.outline_size = 10
 			made.add_child(front)
+			var material := StandardMaterial3D.new()
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			for i in 12:
+				var edge := MeshInstance3D.new()
+				edge.mesh = BoxMesh.new()
+				edge.material_override = material
+				edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				made.add_child(edge)
 			chamber.add_child(made)
 			previews[from] = made
-		var ghost: MeshInstance3D = previews[from]
+		var ghost: Node3D = previews[from]
 		var size: Vector3 = offers[from].base_size * shots[from].factor
-		ghost.mesh.size = size
 		ghost.global_transform = info.place
-		ghost.material_override.albedo_color = Color(1.0, 0.25, 0.2, 0.3) if info.blocker else Color(0.25, 1.0, 0.5, 0.3)
-		ghost.get_child(0).text = "%s\n%.1f x %.1f x %.1f m" % [offers[from].display_name, size.x, size.y, size.z]
+		var index := 1
+		for axis in 3:
+			var u := (axis + 1) % 3
+			var v := (axis + 2) % 3
+			for a in [-0.5, 0.5]:
+				for b in [-0.5, 0.5]:
+					var edge: MeshInstance3D = ghost.get_child(index)
+					var thick := Vector3.ONE * 0.025
+					thick[axis] = size[axis] + 0.025
+					var at := Vector3.ZERO
+					at[u] = a * size[u]
+					at[v] = b * size[v]
+					edge.mesh.size = thick
+					edge.position = at
+					edge.material_override.albedo_color = Color(1.0, 0.3, 0.25) if info.blocker else Color(0.3, 1.0, 0.55)
+					index += 1
+		ghost.get_child(0).text = offers[from].display_name
 		ghost.visible = true
 
 func next_chamber() -> void:
