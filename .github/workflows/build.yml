@@ -2,6 +2,11 @@ name: Build
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish as a release (forces everyone to update)
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -30,6 +35,15 @@ jobs:
           mkdir -p "$HOME/.local/share/godot/export_templates"
           mv "$RUNNER_TEMP/tpl/templates" "$HOME/.local/share/godot/export_templates/${GODOT}.stable"
           echo "GODOT_BIN=$RUNNER_TEMP/godot/Godot_v${GODOT}-stable_linux.x86_64" >> "$GITHUB_ENV"
+
+      - name: Check where updates will be published
+        if: ${{ inputs.publish && github.event.repository.private && vars.UPDATE_REPO == '' }}
+        run: |
+          echo "::error::This repository is private, so installed games cannot download from it. Set the UPDATE_REPO variable to a public repository and add the UPDATE_TOKEN secret."
+          exit 1
+
+      - name: Fingerprint the app
+        run: echo "SHELL_HASH=$(cat project.godot export_presets.cfg .github/workflows/build.yml scripts/boot.gd | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
 
       - name: Configure Android export
         env:
@@ -84,6 +98,21 @@ jobs:
             sed -i "s#__SIGNAL_URL__#${SIGNAL_URL}#" scripts/net.gd
           fi
 
+      - name: Write build details
+        env:
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          UPDATE_REPO: ${{ vars.UPDATE_REPO || github.repository }}
+        run: |
+          openssl pkcs12 -in "$RUNNER_TEMP/release.keystore" -nokeys -passin env:PASSWORD | openssl x509 -pubkey -noout > "$RUNNER_TEMP/update.pub"
+          python3 - <<'PY'
+          import json, os, pathlib
+          key = pathlib.Path(os.environ["RUNNER_TEMP"], "update.pub").read_text()
+          values = {"shell": os.environ["SHELL_HASH"], "repo": os.environ["UPDATE_REPO"], "key": key}
+          lines = ["[build]", "number=" + os.environ["GITHUB_RUN_NUMBER"]]
+          lines += [name + "=" + json.dumps(value) for name, value in values.items()]
+          pathlib.Path("build.cfg").write_text("\n".join(lines) + "\n")
+          PY
+
       - name: Export APK and EXE
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/release.keystore
@@ -102,8 +131,47 @@ jobs:
           test -s build/Secondhand.apk
           test -s build/Secondhand.exe
 
-      - name: Publish release
+      - name: Build the update files
         env:
-          GH_TOKEN: ${{ github.token }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          gh release create "build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" build/Secondhand.apk build/Secondhand.exe build/*.dll --title "Build ${GITHUB_RUN_NUMBER}" --notes "Commit ${GITHUB_SHA}"
+          mkdir -p dist
+          "$GODOT_BIN" --headless --export-pack "Android" "$RUNNER_TEMP/android.zip"
+          "$GODOT_BIN" --headless --export-pack "Windows" "$RUNNER_TEMP/windows.zip"
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, zipfile
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          apk = hashlib.sha256(pathlib.Path("build/Secondhand.apk").read_bytes()).hexdigest()
+          fixed = ("project.binary", "build.cfg", ".godot/extension_list.cfg")
+          for platform in ("android", "windows"):
+              files = {}
+              with zipfile.ZipFile(temp / (platform + ".zip")) as archive:
+                  for entry in archive.namelist():
+                      name = entry.removeprefix("res://")
+                      if entry.endswith("/") or name in fixed or name.startswith(("scripts/boot.", "addons/")) or name.endswith((".gdextension", ".so", ".dll")):
+                          continue
+                      data = archive.read(entry)
+                      digest = hashlib.sha256(data).hexdigest()
+                      files["res://" + name] = digest
+                      pathlib.Path("dist", "blob-" + digest).write_bytes(data)
+              if "res://main.tscn" not in files and "res://main.tscn.remap" not in files:
+                  raise SystemExit("The update file list is missing the game")
+              manifest = {"build": int(os.environ["GITHUB_RUN_NUMBER"]), "shell": os.environ["SHELL_HASH"], "apk": apk, "files": files}
+              pathlib.Path("dist", "manifest-" + platform + ".json").write_text(json.dumps(manifest))
+          PY
+          for platform in android windows; do
+            openssl dgst -sha256 -sign <(openssl pkcs12 -in "$RUNNER_TEMP/release.keystore" -nocerts -nodes -passin env:PASSWORD) -out "dist/manifest-$platform.sig" "dist/manifest-$platform.json"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Secondhand
+          path: build
+
+      - name: Publish release
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ secrets.UPDATE_TOKEN || github.token }}
+          UPDATE_REPO: ${{ vars.UPDATE_REPO || github.repository }}
+        run: |
+          gh release create "build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" build/Secondhand.apk build/Secondhand.exe build/*.dll dist/* --repo "$UPDATE_REPO" --title "Build ${GITHUB_RUN_NUMBER}" --notes "Commit ${GITHUB_SHA}" --latest
