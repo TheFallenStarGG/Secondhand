@@ -21,7 +21,7 @@ func _process(delta: float) -> void:
 	if interaction.touch:
 		var side: int = interaction.side
 		interaction.touch.holding = interaction.carried[side] != null
-		interaction.touch.editing = interaction.carried[side] != null or interaction.offers[side] != null
+		interaction.touch.editing = interaction.carried[side] != null
 	queue_redraw()
 
 func _panel(rect: Rect2, color := PANEL) -> void:
@@ -39,15 +39,16 @@ func _centred(y: float, text: String, px: int, color: Color) -> void:
 func _draw() -> void:
 	var side: int = interaction.side
 	var chamber = interaction.chamber
-	_panel(Rect2(28, 16, 270, 74))
+	_panel(Rect2(28, 16, 270, 102))
 	_text(Vector2(42, 42), chamber.title, 20)
 	for who in 2:
 		var locked: bool = interaction.offers[side if who == 0 else 1 - side] != null
 		var x := 42.0 + who * 122.0
 		draw_circle(Vector2(x + 7, 68), 7, GOOD if locked else Color(1, 1, 1, 0.25))
 		_text(Vector2(x + 22, 74), ("You " if who == 0 else "Partner ") + ("AB"[side if who == 0 else 1 - side]), 17, DIM)
-	if age < 9.0:
-		draw_multiline_string(ThemeDB.fallback_font, Vector2(36, 120), chamber.hint, HORIZONTAL_ALIGNMENT_LEFT, 300, 17, -1, Color(1, 1, 1, clamp(9.0 - age, 0.0, 1.0)))
+	_text(Vector2(42, 104), "Sends left: %d" % chamber.sends, 17, BAD if chamber.sends <= 1 else WARM)
+	if age < 14.0:
+		draw_multiline_string(ThemeDB.fallback_font, Vector2(36, 148), chamber.hint, HORIZONTAL_ALIGNMENT_LEFT, 300, 17, -1, Color(1, 1, 1, clamp(14.0 - age, 0.0, 1.0)))
 	_card(side)
 	if Net.online:
 		_text(Vector2(size.x - 430, 116), Net.voice.label(), 17, GOOD if Net.voice.talking else DIM, 400, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -58,8 +59,8 @@ func _draw() -> void:
 		draw_arc(center, 22, -PI / 2.0, -PI / 2.0 + TAU * interaction.progress[side], 32, GOOD, 5, true)
 	if interaction.complete:
 		_centred(size.y * 0.35, "CHAMBER COMPLETE", 40, GOOD)
-	elif interaction.countdown > 0.0:
-		_centred(size.y * 0.35, "Swapping in %d" % ceili(interaction.countdown), 34, WARM)
+	elif max(interaction.countdowns[0], interaction.countdowns[1]) > 0.0:
+		_centred(size.y * 0.35, "Sending in %d" % ceili(max(interaction.countdowns[0], interaction.countdowns[1])), 34, WARM)
 	if interaction.message_time > 0.0:
 		_centred(size.y - 130, interaction.message, 19, Color.WHITE)
 	if interaction.inbox_time[side] > 0.0:
@@ -71,23 +72,20 @@ func _card(side: int) -> void:
 	var incoming = interaction.offers[1 - side]
 	var rows: Array = []
 	if object:
-		var shot: Dictionary = interaction.shots[side] if mine else Swap.capture(object, interaction.players[side].camera, interaction.level[side])
+		rows.append([object.display_name + ("  •  SENDING" if mine else ""), 20, GOOD if mine else Color.WHITE])
+		var shot: Dictionary = interaction.shots[side] if mine and not interaction.shots[side].is_empty() else Swap.capture(object, interaction.players[side].camera)
 		var out: Vector3 = object.base_size * shot.factor
-		rows.append([object.display_name + ("  •  LOCKED" if mine else ""), 20, GOOD if mine else Color.WHITE])
-		rows.append(["Sends %s  •  %d kg  •  ×%.2f" % [_dims(out), roundi(object.base_mass * pow(shot.factor, 3)), shot.factor / object.scale_factor], 17, Color.WHITE])
-		if mine or interaction.carried[side]:
-			var turn: Vector3 = shot.rel.get_euler() * 180.0 / PI
-			rows.append(["Now %s, %.1f m away  •  turn %d° tip %d° roll %d°" % [_dims(object.current_size()), shot.distance, roundi(turn.y), roundi(turn.x), roundi(turn.z)], 15, DIM])
+		rows.append(["%d kg here  •  arrives as %d kg, %.1f m wide" % [roundi(object.mass), roundi(object.base_mass * pow(shot.factor, 3)), out.x], 17, Color.WHITE])
 		if mine:
 			var info: Dictionary = interaction.arrival(side)
 			if info.is_empty():
 				rows.append(["Partner has no marker yet", 16, WARM])
 			else:
 				rows.append(["Blocked: " + info.blocker if info.blocker else "Fits at partner’s marker", 16, BAD if info.blocker else GOOD])
-	if incoming:
+	if incoming and not interaction.shots[1 - side].is_empty():
 		var info: Dictionary = interaction.arrival(1 - side)
-		var note := "place your marker" if info.is_empty() else ("blocked" if info.blocker else "ready")
-		rows.append(["Incoming: %s  •  %s" % [incoming.display_name, note], 16, BAD if note == "blocked" else WARM])
+		var note := "place your marker" if info.is_empty() else ("blocked" if info.blocker else "on its way")
+		rows.append(["Incoming: %s, %d kg  •  %s" % [incoming.display_name, roundi(incoming.base_mass * pow(interaction.shots[1 - side].factor, 3)), note], 16, BAD if note == "blocked" else WARM])
 	if rows.is_empty():
 		return
 	var height := 14.0
@@ -100,6 +98,3 @@ func _card(side: int) -> void:
 		y += row[1] + 6
 		_text(Vector2(left + 8, y), row[0], row[1], row[2], 414, HORIZONTAL_ALIGNMENT_CENTER)
 		y += 2
-
-func _dims(extent: Vector3) -> String:
-	return "%.1f×%.1f×%.1f m" % [extent.x, extent.y, extent.z]
