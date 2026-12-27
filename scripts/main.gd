@@ -16,7 +16,6 @@ var players: Array = []
 var ghosts: Array = []
 
 func _ready() -> void:
-	_build_light()
 	if not Engine.has_meta("mode"):
 		if Engine.has_meta("in_lobby"):
 			add_child(Hub.new())
@@ -99,33 +98,3 @@ func _ghost(color: Color) -> Node3D:
 	ghost.setup(color)
 	add_child(ghost)
 	return ghost
-
-func _build_light() -> void:
-	var env := Environment.new()
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.glow_enabled = true
-	env.glow_bloom = 0.1
-	env.ssao_enabled = true
-	env.ssil_enabled = true
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.02
-	env.fog_enabled = true
-	env.fog_density = 0.008
-	env.fog_light_color = Color(0.2, 0.2, 0.24)
-	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.12
-	env.adjustment_saturation = 1.08
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.12, 0.12, 0.13)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.75, 0.75, 0.78)
-	env.ambient_light_energy = 0.35
-	var world := WorldEnvironment.new()
-	world.environment = env
-	add_child(world)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, 35, 0)
-	sun.light_energy = 0.9
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 60.0
-	add_child(sun)
