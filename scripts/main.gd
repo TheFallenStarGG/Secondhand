@@ -10,6 +10,7 @@ const Menu = preload("res://scripts/menu.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Lobby = preload("res://scripts/lobby.gd")
 const Hub = preload("res://scripts/hub.gd")
+const Performer = preload("res://scripts/performer.gd")
 
 var players: Array = []
 var ghosts: Array = []
@@ -65,6 +66,10 @@ func _ready() -> void:
 	interaction.chamber = chamber
 	interaction.touch = touch
 	add_child(interaction)
+	var performer := Performer.new()
+	performer.game = interaction
+	performer.ghosts = ghosts
+	add_child(performer)
 	var hud := Hud.new()
 	hud.interaction = interaction
 	layer.add_child(hud)
