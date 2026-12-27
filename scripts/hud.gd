@@ -49,6 +49,8 @@ func _draw() -> void:
 	if age < 9.0:
 		draw_multiline_string(ThemeDB.fallback_font, Vector2(36, 120), chamber.hint, HORIZONTAL_ALIGNMENT_LEFT, 300, 17, -1, Color(1, 1, 1, clamp(9.0 - age, 0.0, 1.0)))
 	_card(side)
+	if Net.online:
+		_text(Vector2(size.x - 430, 116), Net.voice.label(), 17, GOOD if Net.voice.talking else DIM, 400, HORIZONTAL_ALIGNMENT_RIGHT)
 	var center := size / 2.0
 	draw_circle(center, 5, Color(0, 0, 0, 0.6))
 	draw_circle(center, 3, Color.WHITE)
