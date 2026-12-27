@@ -44,7 +44,7 @@ func _ready() -> void:
 	quick.add_theme_constant_override("h_separation", 10)
 	quick.add_theme_constant_override("v_separation", 10)
 	talk.add_child(quick)
-	for word in ["Bigger", "Smaller", "Ready", "Wait"]:
+	for word in ["Heavier", "Lighter", "Ready", "Wait"]:
 		quick.add_child(Ui.button(word, func():
 			interaction.send(word)
 			toggle(), 52))
@@ -57,7 +57,7 @@ func _ready() -> void:
 		_setting(talk, func(): return "Partner volume: %d%%" % roundi(voice.VOLUMES[voice.volume] * 100), voice.cycle_volume)
 
 	if not interaction.touch:
-		page.add_child(Ui.label("Tab switch, R restart, Z undo, E grab, Q ping, B mute, T talk\nJ/L turn, I/K tip, U/O roll, Shift 15° steps, wheel push or pull, V level, X square", 16, Ui.MUTED))
+		page.add_child(Ui.label("Tab switch, R restart, Z undo, E grab, Q ping, B mute, T talk\nJ/L turn, I/K tip, U/O roll, Shift 15° steps, wheel push or pull, X square", 16, Ui.MUTED))
 	visible = false
 
 func _column(into: HBoxContainer, heading: String) -> VBoxContainer:
