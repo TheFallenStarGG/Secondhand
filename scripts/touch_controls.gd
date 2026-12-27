@@ -51,6 +51,8 @@ func _buttons() -> Dictionary:
 		"MENU": [Vector2(size.x - 70, 56), 30.0],
 		"SWITCH": [Vector2(size.x - 148, 56), 30.0],
 	}
+	if Net.online:
+		list.erase("SWITCH")
 	if editing:
 		var tools := ["ROTATE", "ROLL", "LEVEL", "SQUARE"]
 		if holding:
