@@ -8,6 +8,7 @@ const TOUCH_SENSITIVITY := 0.005
 
 var touch = null
 var active := true
+var load_weight := 0.0
 var spawn := Vector3.ZERO
 var camera: Camera3D
 
@@ -60,8 +61,9 @@ func _physics_process(delta: float) -> void:
 		input = input.limit_length(1.0)
 		jump = Input.is_physical_key_pressed(KEY_SPACE)
 	var direction := basis * Vector3(input.x, 0, input.y)
-	velocity.x = direction.x * SPEED
-	velocity.z = direction.z * SPEED
+	var speed: float = SPEED * lerp(1.0, 0.4, clamp(load_weight / 250.0, 0.0, 1.0))
+	velocity.x = direction.x * speed
+	velocity.z = direction.z * speed
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	elif jump:
