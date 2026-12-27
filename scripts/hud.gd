@@ -52,8 +52,8 @@ func _draw() -> void:
 	var center := size / 2.0
 	draw_circle(center, 5, Color(0, 0, 0, 0.6))
 	draw_circle(center, 3, Color.WHITE)
-	if interaction.progress > 0.0:
-		draw_arc(center, 22, -PI / 2.0, -PI / 2.0 + TAU * interaction.progress, 32, GOOD, 5, true)
+	if interaction.progress[side] > 0.0:
+		draw_arc(center, 22, -PI / 2.0, -PI / 2.0 + TAU * interaction.progress[side], 32, GOOD, 5, true)
 	if interaction.complete:
 		_centred(size.y * 0.35, "CHAMBER COMPLETE", 40, GOOD)
 	elif interaction.countdown > 0.0:
@@ -65,7 +65,7 @@ func _draw() -> void:
 
 func _card(side: int) -> void:
 	var mine = interaction.offers[side]
-	var object = mine if mine else interaction.target
+	var object = mine if mine else interaction.targets[side]
 	var incoming = interaction.offers[1 - side]
 	var rows: Array = []
 	if object:
