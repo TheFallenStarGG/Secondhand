@@ -9,6 +9,10 @@ run/main_scene="res://main.tscn"
 
 Net="*res://scripts/net.gd"
 
+[audio]
+
+driver/enable_input=true
+
 [display]
 
 window/size/viewport_width=1280
