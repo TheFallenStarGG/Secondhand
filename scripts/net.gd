@@ -18,8 +18,12 @@ var relay := false
 var epoch := 0
 var since_pose := 0.0
 var last_pose: Array = []
+var voice
 
 func _ready() -> void:
+	voice = load("res://scripts/voice.gd").new()
+	add_child(voice)
+	connected.connect(voice.start)
 	multiplayer.peer_connected.connect(_on_peer)
 	multiplayer.peer_disconnected.connect(_on_gone)
 
@@ -49,6 +53,8 @@ func _open(path: String, as_side: int) -> void:
 	status.emit("Contacting server...")
 
 func cancel() -> void:
+	if voice:
+		voice.stop()
 	if socket:
 		socket.close()
 	socket = null
@@ -149,6 +155,9 @@ func _handle(message: Dictionary) -> void:
 		"pose":
 			if int(message.e) == epoch:
 				remote_pose = [Vector3(message.x, message.y, message.z), message.yaw, message.pitch]
+		"voice":
+			for packet in message.d:
+				voice.receive(Marshalls.base64_to_raw(packet))
 		"game":
 			_deliver(message.d)
 
@@ -156,9 +165,9 @@ func _start(ice: Array) -> void:
 	status.emit("Partner found. Connecting...")
 	var rtc := WebRTCMultiplayerPeer.new()
 	if side == 0:
-		rtc.create_server()
+		rtc.create_server([MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED])
 	else:
-		rtc.create_client(2)
+		rtc.create_client(2, [MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED])
 	conn = WebRTCPeerConnection.new()
 	if conn.initialize({"iceServers": ice}) != OK:
 		_fail("WebRTC failed to start. Is the plugin in this build?")
@@ -193,6 +202,20 @@ func send_pose(at: Vector3, yaw: float, pitch: float) -> void:
 	since_pose = 0.0
 	last_pose = now
 	_send({"type": "pose", "e": epoch, "x": now[0].x, "y": now[0].y, "z": now[0].z, "yaw": now[1], "pitch": now[2]})
+
+func send_voice(packets: Array) -> void:
+	if not online:
+		return
+	if relay:
+		_send({"type": "voice", "d": packets.map(func(p): return Marshalls.raw_to_base64(p))})
+	else:
+		for packet in packets:
+			_voice.rpc(packet)
+
+# Channel 1 is voice only, so it never holds up the game.
+@rpc("any_peer", "call_remote", "unreliable_ordered", 1)
+func _voice(packet: PackedByteArray) -> void:
+	voice.receive(packet)
 
 func _send(message: Dictionary) -> void:
 	if socket and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
