@@ -283,7 +283,7 @@ func _leaving() -> Array[RID]:
 func arrival(from: int) -> Dictionary:
 	if not offers[from] or not markers[1 - from].visible:
 		return {}
-	var place: Transform3D = Swap.plan(offers[from], shots[from], markers[1 - from], chamber.is_socket(markers[1 - from].global_position - markers[1 - from].global_basis.y * 0.03))
+	var place: Transform3D = Swap.plan(offers[from], shots[from], markers[1 - from])
 	return {"place": place, "blocker": Swap.blocker(offers[from], place, shots[from].factor, _leaving())}
 
 func _update_previews() -> void:
