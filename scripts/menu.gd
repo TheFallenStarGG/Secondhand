@@ -38,15 +38,26 @@ func _ready() -> void:
 	if not Net.online:
 		_button(grid, "Next chamber", func(): interaction.next_chamber())
 	_button(grid, "Main menu", func(): Net.leave())
+	if Net.online:
+		var voice = Net.voice
+		_voice_button(grid, func(): return "Mic: " + ("Muted" if voice.muted else "On"), func(): voice.muted = not voice.muted)
+		_voice_button(grid, func(): return "Push to talk" if voice.push_to_talk else "Open mic", func(): voice.push_to_talk = not voice.push_to_talk)
+		_voice_button(grid, func(): return "Mic pickup: " + voice.THRESHOLD_NAMES[voice.sensitivity], func(): voice.sensitivity = (voice.sensitivity + 1) % 3)
+		_voice_button(grid, func(): return "Partner: %d%%" % roundi(voice.VOLUMES[voice.volume] * 100), voice.cycle_volume)
 	visible = false
 
-func _button(grid: GridContainer, text: String, action: Callable) -> void:
+func _voice_button(grid: GridContainer, text: Callable, action: Callable) -> void:
+	var button := _button(grid, text.call(), action)
+	button.pressed.connect(func(): button.text = text.call())
+
+func _button(grid: GridContainer, text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(255, 58)
 	button.add_theme_font_size_override("font_size", 22)
 	button.pressed.connect(action)
 	grid.add_child(button)
+	return button
 
 func toggle() -> void:
 	visible = not visible
