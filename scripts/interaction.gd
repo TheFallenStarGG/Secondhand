@@ -4,6 +4,8 @@ const Tradeable = preload("res://scripts/tradeable.gd")
 const Swap = preload("res://scripts/swap.gd")
 
 const Sync = preload("res://scripts/sync.gd")
+signal cued(who: int, action: String)
+
 const LOCK_TIME := 0.6
 const REACH := 40.0
 const CARRY_LIMIT := 250.0
@@ -67,8 +69,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			restart()
 		elif event.physical_keycode == KEY_Z:
 			undo()
-		elif event.physical_keycode == KEY_N and not Net.online:
-			next_chamber()
 		elif event.physical_keycode == KEY_E:
 			grab()
 		elif event.physical_keycode == KEY_Q:
@@ -96,6 +96,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_marker_drag(pixels: float) -> void:
 	turn_marker(pixels * 0.012)
+
+func cue(who: int, action: String) -> void:
+	cued.emit(who, action)
+	if Net.online and not sync.client():
+		Net.send_msg({"t": "cue", "w": who, "n": action})
 
 func switch_side() -> void:
 	if Net.online:
@@ -230,13 +235,14 @@ func _rotate_keys(delta: float) -> void:
 
 func ping() -> void:
 	var hit := _cast()
-	if not hit:
+	if not hit or hit.collider.has_meta("sky"):
 		return
 	beacon(hit.position, side)
 	if Net.online:
 		Net.send_msg({"t": "ping", "p": [hit.position.x, hit.position.y, hit.position.z], "s": side})
 
 func beacon(at: Vector3, from_side: int) -> void:
+	cued.emit(from_side, "ping")
 	for who in 2:
 		var cone := MeshInstance3D.new()
 		var mesh := CylinderMesh.new()
@@ -347,6 +353,7 @@ func undo() -> void:
 		return
 	votes[side] = true
 	if not votes[1 - side]:
+		cue(side, "undo")
 		say("Undo requested. Partner must press Undo too")
 		if Net.online:
 			_tell(1 - side, "Partner wants to undo. Press Undo too")
@@ -367,6 +374,8 @@ func undo() -> void:
 	complete = false
 	done_time = 0.0
 	targets = [null, null]
+	for who in 2:
+		cue(who, "undo")
 	announce("Rewound")
 
 func _routed(action: String, value = null) -> bool:
@@ -410,7 +419,7 @@ func place_marker() -> void:
 	if _routed("place_marker"):
 		return
 	var hit := _cast(offers[side])
-	if hit:
+	if hit and not hit.collider.has_meta("sky"):
 		markers[side].place(chamber.snap(hit.position), hit.normal, -players[side].camera.global_basis.z)
 
 func say(text: String) -> void:
@@ -519,11 +528,15 @@ func _swap() -> void:
 		votes = [false, false]
 		for from in 2:
 			Swap.move(offers[from], targets[from], factors[from], "B" if from == 0 else "A")
+		for who in 2:
+			cue(who, "cheer")
 		announce("Traded!")
 	else:
 		Input.vibrate_handheld(300)
 		if Net.online:
 			Net.send_msg({"t": "buzz"})
+		for who in 2:
+			cue(who, "nope")
 		announce("Nothing moved: " + problem)
 	for from in 2:
 		offers[from] = null
