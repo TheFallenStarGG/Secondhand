@@ -1,10 +1,10 @@
 extends "res://scripts/chamber.gd"
 
 func _ready() -> void:
-	title = "2. Broken Bridge"
-	hint = "Span the drop from the middle pier. The far door wants 150 kg."
-	exit_at = Vector3(0, 0, -14)
-	snaps = [Vector3(0, 0, -3)]
+	title = "2. Cross Wired"
+	hint = "Your floor plate powers your partner's door. Both doors must be open to leave."
+	exit_at = Vector3(0, 0, -10)
+	sends = 5
 	wall_color = Color(0.5, 0.26, 0.17)
 	wall_type = "stone"
 	door_color = Color(0.3, 0.18, 0.1)
@@ -13,15 +13,18 @@ func _ready() -> void:
 	atmosphere(Color(0.18, 0.14, 0.38), Color(0.98, 0.5, 0.25), Color(0.85, 0.6, 0.6), 0.5, 0.006, Vector3(-28, 15, 0), Color(1.0, 0.65, 0.4), 1.4)
 	for side in 2:
 		enclose(side, 18, 14, -16)
-		floor_slab(side, 18, 14, 2, 0)
-		floor_slab(side, 18, -8, -16, 0)
-		box(OFFSET * side + Vector3(0, -3, -3), Vector3(1, 6, 1), Color(0.55, 0.5, 0.45), "stone")
-		door(side, 18, -12, Vector3(-4, 0, -10), 150)
+		floor_slab(side, 18, 14, -16, 0)
 		_scenery(side)
-	item(0, "plank", "Plank", Vector3(4, 0.2, 0.6), 20, Vector3(-4, 0.1, 9))
-	item(0, "anvil", "Anvil", Vector3(0.6, 0.6, 0.6), 10, Vector3(4, 0.3, 9))
-	item(1, "girder", "Girder", Vector3(16, 0.8, 2), 300, Vector3(0, 0.4, 11.5))
-	item(1, "barrel", "Barrel", Vector3(1, 1, 1), 30, Vector3(5, 0.5, 5))
+	var mine := plate(0, Vector3(-5, 0, 1), 100, 120, "", 2)
+	var theirs := plate(1, Vector3(5, 0, 1), 40, 55, "", 2)
+	door(0, -4.0, [theirs])
+	door(1, -4.0, [mine])
+	words(1, "PARTNER'S PLATE NEEDS 100-120 kg FROM 2 THINGS", Vector3(0, 4.6, 13.9)).rotation.y = PI
+	words(0, "PARTNER'S PLATE NEEDS 40-55 kg FROM 2 THINGS", Vector3(0, 4.6, 13.9)).rotation.y = PI
+	item(0, "anvil", "Anvil", Vector3(0.6, 0.6, 0.6), 30, Vector3(4, 0.3, 8))
+	item(0, "crate", "Hollow crate", Vector3(1, 1, 1), 10, Vector3(-4, 0.5, 8))
+	item(1, "barrel", "Barrel", Vector3(1, 1, 1), 20, Vector3(4, 0.5, 8))
+	item(1, "statue", "Statue", Vector3(0.8, 2.0, 0.8), 45, Vector3(-4, 1.0, 8))
 	exit_pads()
 
 func _scenery(side: int) -> void:
