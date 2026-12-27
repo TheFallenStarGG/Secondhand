@@ -9,6 +9,7 @@ const Avatar = preload("res://scripts/avatar.gd")
 const Menu = preload("res://scripts/menu.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Lobby = preload("res://scripts/lobby.gd")
+const Hub = preload("res://scripts/hub.gd")
 
 var players: Array = []
 var ghosts: Array = []
@@ -16,6 +17,9 @@ var ghosts: Array = []
 func _ready() -> void:
 	_build_light()
 	if not Engine.has_meta("mode"):
+		if Engine.has_meta("in_lobby"):
+			add_child(Hub.new())
+			return
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		var front := CanvasLayer.new()
 		add_child(front)
