@@ -3,8 +3,10 @@ extends Node3D
 const Art = preload("res://scripts/art.gd")
 
 var outline: ShaderMaterial
+var solid := false
 
-func setup(color: Color) -> void:
+func setup(color: Color, filled := false) -> void:
+	solid = filled
 	var mask_shader := Shader.new()
 	mask_shader.code = "shader_type spatial; render_mode unshaded, depth_test_disabled, depth_draw_never; stencil_mode write, compare_always, 1; void fragment() { ALPHA = 0.0; }"
 	var line_shader := Shader.new()
@@ -39,8 +41,13 @@ func _add(mesh: Mesh, at: Vector3, color: Color, tilt := 0.0) -> void:
 	visual.mesh = mesh
 	visual.position = at
 	visual.rotation.z = tilt
-	visual.material_override = outline
-	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if solid:
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = color
+		visual.material_override = paint
+	else:
+		visual.material_override = outline
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(visual)
 
 func _block(size: Vector3, at: Vector3, color: Color) -> void:
