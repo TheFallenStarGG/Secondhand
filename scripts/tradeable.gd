@@ -12,6 +12,7 @@ var display_name := ""
 var base_size := Vector3.ONE
 var base_mass := 1.0
 var scale_factor := 1.0
+var tag: Label3D
 var side := "A"
 var trim: StandardMaterial3D
 
@@ -65,8 +66,18 @@ func _rebuild() -> void:
 			_boulder(art, current_size())
 		"statue":
 			_statue(art, current_size())
+		"wheel":
+			_wheel(art, current_size())
 	art.commit(self)
 	_build_trim()
+	tag = Label3D.new()
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.font_size = 48
+	tag.outline_size = 12
+	tag.pixel_size = 0.004
+	tag.position.y = current_size().y / 2.0 + 0.25
+	tag.text = "%d kg" % roundi(mass)
+	add_child(tag)
 
 func _crate(art: Sculpt, s: Vector3) -> void:
 	var small: float = min(s.x, min(s.y, s.z))
@@ -258,6 +269,18 @@ func _statue(art: Sculpt, s: Vector3) -> void:
 		for i in 4:
 			var up := 0.068 + i * 0.011
 			art.tube([face.call(x * 0.075, up, 0.26), face.call(x * 0.015, up + 0.006, 0.29), face.call(-x * 0.035, up, 0.265)], [0.017 * w, 0.015 * w, 0.01 * w], pale, "stone", 8)
+
+func _wheel(art: Sculpt, s: Vector3) -> void:
+	var r := s.x * 0.5
+	var h := s.y * 0.5
+	var brass := Color(0.72, 0.55, 0.2)
+	art.lathe([Vector2(r * 0.8, -h * 0.5), Vector2(r * 0.95, -h * 0.55), Vector2(r, 0.0), Vector2(r * 0.95, h * 0.55), Vector2(r * 0.8, h * 0.5), Vector2(r * 0.76, 0.0), Vector2(r * 0.8, -h * 0.5)], RUST, "metal", Transform3D.IDENTITY, 72, false)
+	art.lathe([Vector2(0.01, -h), Vector2(r * 0.24, -h), Vector2(r * 0.28, -h * 0.6), Vector2(r * 0.18, h * 0.3), Vector2(r * 0.22, h * 0.7), Vector2(r * 0.12, h), Vector2(0.01, h)], IRON, "metal", Transform3D.IDENTITY, 48, false)
+	for i in 6:
+		var way := Vector3(cos(TAU * i / 6.0), 0, sin(TAU * i / 6.0))
+		art.tube([way * r * 0.2, way * r * 0.5 + Vector3(0, h * 0.3, 0), way * r * 0.82], [r * 0.075, r * 0.05, r * 0.065], IRON.lightened(0.15), "metal", 16)
+		art.stud(way * r * 0.89 + Vector3(0, h * 0.5, 0), Vector3.UP, r * 0.05, brass)
+		art.stud(way * r * 0.1 + Vector3(0, h * 0.98, 0), Vector3.UP, r * 0.025, brass)
 
 func _build_trim() -> void:
 	trim = StandardMaterial3D.new()
