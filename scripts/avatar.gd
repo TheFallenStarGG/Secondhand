@@ -2,14 +2,21 @@ extends Node3D
 
 const Art = preload("res://scripts/art.gd")
 
-var glow: ShaderMaterial
+var outline: ShaderMaterial
 
 func setup(color: Color) -> void:
-	var shader := Shader.new()
-	shader.code = "shader_type spatial; render_mode unshaded, depth_test_disabled, blend_add; uniform vec4 tint : source_color; void fragment() { float rim = 1.0 - abs(dot(NORMAL, VIEW)); ALBEDO = tint.rgb; ALPHA = smoothstep(0.45, 0.9, rim); }"
-	glow = ShaderMaterial.new()
-	glow.shader = shader
-	glow.set_shader_parameter("tint", color)
+	var mask_shader := Shader.new()
+	mask_shader.code = "shader_type spatial; render_mode unshaded, depth_test_disabled, depth_draw_never; stencil_mode write, compare_always, 1; void fragment() { ALPHA = 0.0; }"
+	var line_shader := Shader.new()
+	line_shader.code = "shader_type spatial; render_mode unshaded, cull_front, depth_test_disabled, depth_draw_never; stencil_mode read, compare_not_equal, 1; uniform vec4 tint : source_color; void vertex() { VERTEX += NORMAL * 0.018; } void fragment() { ALBEDO = tint.rgb; ALPHA = 1.0; }"
+	var line := ShaderMaterial.new()
+	line.shader = line_shader
+	line.set_shader_parameter("tint", color)
+	line.render_priority = 2
+	outline = ShaderMaterial.new()
+	outline.shader = mask_shader
+	outline.render_priority = 1
+	outline.next_pass = line
 	var suit := color.darkened(0.45)
 	var leather := Color(0.3, 0.2, 0.12)
 	for x in [-1.0, 1.0]:
@@ -32,8 +39,8 @@ func _add(mesh: Mesh, at: Vector3, color: Color, tilt := 0.0) -> void:
 	visual.mesh = mesh
 	visual.position = at
 	visual.rotation.z = tilt
-	visual.material_override = Art.material(color)
-	visual.material_overlay = glow
+	visual.material_override = outline
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(visual)
 
 func _block(size: Vector3, at: Vector3, color: Color) -> void:
