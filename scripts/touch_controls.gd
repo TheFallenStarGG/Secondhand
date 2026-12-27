@@ -11,6 +11,10 @@ signal undo_pressed
 signal menu_pressed
 signal grab_pressed
 signal ping_pressed
+signal rotate_dragged(angles: Vector3)
+signal distance_dragged(metres: float)
+signal level_pressed
+signal reset_pressed
 
 const STICK_RADIUS := 110.0
 const JUMP_RADIUS := 75.0
@@ -23,6 +27,8 @@ var jump_finger := -1
 var offer_finger := -1
 var marker_finger := -1
 var jump_queued := false
+var drag_fingers := {}
+const EXTRA := {"ROTATE": Vector2(170, 520), "ROLL": Vector2(365, 520), "DIST": Vector2(555, 520), "LEVEL": Vector2(555, 345), "SQUARE": Vector2(745, 345)}
 var origin := Vector2.ZERO
 var knob := Vector2.ZERO
 
@@ -69,6 +75,7 @@ func reset() -> void:
 	jump_finger = -1
 	offer_finger = -1
 	marker_finger = -1
+	drag_fingers.clear()
 	move = Vector2.ZERO
 	queue_redraw()
 
@@ -84,12 +91,30 @@ func _input(event: InputEvent) -> void:
 			knob = origin + offset
 			move = offset / STICK_RADIUS
 			queue_redraw()
+		elif drag_fingers.has(event.index):
+			var mode: String = drag_fingers[event.index]
+			if mode == "ROTATE":
+				rotate_dragged.emit(Vector3(event.relative.x, event.relative.y, 0) * 0.012)
+			elif mode == "ROLL":
+				rotate_dragged.emit(Vector3(0, 0, -event.relative.x) * 0.012)
+			else:
+				distance_dragged.emit(-event.relative.y * 0.02)
 		elif event.index == marker_finger:
 			marker_dragged.emit(event.relative.x)
 		elif event.index == look_finger or event.index == offer_finger or event.index == jump_finger:
 			look.emit(event.relative)
 
 func _press(index: int, at: Vector2) -> void:
+	for title in EXTRA:
+		if at.distance_to(size - EXTRA[title]) <= BUTTON_RADIUS * 1.2:
+			if title == "LEVEL":
+				level_pressed.emit()
+			elif title == "SQUARE":
+				reset_pressed.emit()
+			else:
+				drag_fingers[index] = title
+			queue_redraw()
+			return
 	if _switch_rect().has_point(at):
 		switch_pressed.emit()
 	elif _restart_rect().has_point(at):
@@ -120,6 +145,7 @@ func _press(index: int, at: Vector2) -> void:
 	queue_redraw()
 
 func _release(index: int) -> void:
+	drag_fingers.erase(index)
 	if index == move_finger:
 		move_finger = -1
 		move = Vector2.ZERO
@@ -151,6 +177,8 @@ func _draw() -> void:
 	_top(_next_rect(), "MENU")
 	_button(_grab_center(), "GRAB", false)
 	_button(_ping_center(), "PING", false)
+	for title in EXTRA:
+		_button(size - EXTRA[title], title, title in drag_fingers.values())
 
 func _top(rect: Rect2, title: String) -> void:
 	draw_rect(rect, Color(1, 1, 1, 0.25))
