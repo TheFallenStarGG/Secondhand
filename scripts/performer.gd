@@ -5,7 +5,6 @@ var ghosts: Array = []
 var last_carried: Array = [null, null]
 var last_marker: Array = [Vector3.ZERO, Vector3.ZERO]
 var last_shown: Array = [false, false]
-var last_level: Array = [false, false]
 var last_inbox: Array = [0.0, 0.0]
 var last_turn: Array = [Basis.IDENTITY, Basis.IDENTITY]
 
@@ -33,8 +32,6 @@ func _process(_delta: float) -> void:
 		if held and not game.holds[who].is_empty():
 			ghost.reach = clamp((game.holds[who].gap - 0.5) / 4.0, 0.0, 1.0)
 			turn = game.holds[who].rel
-		elif offered and not game.shots[who].is_empty():
-			turn = game.shots[who].rel
 
 		if held != last_carried[who]:
 			ghost.play("grab" if held else "drop")
@@ -45,16 +42,13 @@ func _process(_delta: float) -> void:
 		if marker.visible and (not last_shown[who] or at.distance_to(last_marker[who]) > 0.05):
 			ghost.play("mark")
 
-		if game.level[who] != last_level[who]:
-			ghost.play("nod")
-
 		var receiver: int = 1 - who
 		if game.inbox_time[receiver] > last_inbox[receiver] + 1.0:
-			ghost.play(str(game.inbox[receiver]).to_lower())
+			var word := str(game.inbox[receiver]).to_lower()
+			ghost.play({"heavier": "bigger", "lighter": "smaller"}.get(word, word))
 		last_inbox[receiver] = game.inbox_time[receiver]
 
 		last_carried[who] = held
 		last_turn[who] = turn
 		last_shown[who] = marker.visible
 		last_marker[who] = at
-		last_level[who] = game.level[who]
