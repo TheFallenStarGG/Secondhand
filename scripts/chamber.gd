@@ -56,7 +56,7 @@ func atmosphere(top: Color, horizon: Color, ambient: Color, energy: float, haze:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.glow_enabled = true
 	env.glow_bloom = 0.1
-	env.ssao_enabled = true
+	env.ssao_enabled = not OS.has_feature("mobile")
 	env.fog_enabled = true
 	env.fog_density = haze
 	env.fog_light_color = horizon
