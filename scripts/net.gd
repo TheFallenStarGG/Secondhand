@@ -27,7 +27,12 @@ func host() -> void:
 	_open("/host", 0)
 
 func join(code: String) -> void:
-	_open("/join?code=" + code.strip_edges().to_upper().uri_encode(), 1)
+	var clean := code.strip_edges().to_upper()
+	if clean.length() != 5:
+		cancel()
+		status.emit("Enter the 5-character room code")
+		return
+	_open("/join?code=" + clean.uri_encode(), 1)
 
 func _open(path: String, as_side: int) -> void:
 	cancel()
@@ -49,6 +54,9 @@ func cancel() -> void:
 	socket = null
 	conn = null
 	online = false
+	# Close the direct link so the partner hears about it straight away.
+	if multiplayer.multiplayer_peer is WebRTCMultiplayerPeer:
+		multiplayer.multiplayer_peer.close()
 	remote_pose = []
 	waiting = 0.0
 	linger = 0.0
@@ -62,6 +70,26 @@ func leave(reason := "") -> void:
 	notice = reason
 	Engine.remove_meta("mode")
 	get_tree().reload_current_scene()
+
+# Host only: every reload gets a new epoch, so anything from the old scene is ignored.
+func new_level(level: int) -> void:
+	epoch += 1
+	_forget_poses()
+	send_msg({"t": "load", "e": epoch, "lv": level})
+
+func _forget_poses() -> void:
+	remote_pose = []
+	last_pose = []
+
+# "load" is handled here because this node survives scene reloads.
+func _deliver(data: Dictionary) -> void:
+	if data.get("t", "") != "load":
+		received.emit(data)
+	elif side == 1:
+		epoch = int(data.e)
+		_forget_poses()
+		Engine.set_meta("level", int(data.lv))
+		get_tree().reload_current_scene.call_deferred()
 
 func _fail(reason: String) -> void:
 	cancel()
@@ -119,9 +147,10 @@ func _handle(message: Dictionary) -> void:
 		"relay":
 			_use_relay()
 		"pose":
-			remote_pose = [Vector3(message.x, message.y, message.z), message.yaw, message.pitch]
+			if int(message.e) == epoch:
+				remote_pose = [Vector3(message.x, message.y, message.z), message.yaw, message.pitch]
 		"game":
-			received.emit(message.d)
+			_deliver(message.d)
 
 func _start(ice: Array) -> void:
 	status.emit("Partner found. Connecting...")
@@ -155,14 +184,15 @@ func _use_relay() -> void:
 
 func send_pose(at: Vector3, yaw: float, pitch: float) -> void:
 	if not relay:
-		pose.rpc(at, yaw, pitch)
+		pose.rpc(epoch, at, yaw, pitch)
 		return
 	var now := [at.snapped(Vector3.ONE * 0.01), snappedf(yaw, 0.01), snappedf(pitch, 0.01)]
-	if since_pose < 0.1 or now == last_pose:
+	# A still player is re-sent once a second, so a freshly loaded partner sees them.
+	if since_pose < 0.1 or (now == last_pose and since_pose < 1.0):
 		return
 	since_pose = 0.0
 	last_pose = now
-	_send({"type": "pose", "x": now[0].x, "y": now[0].y, "z": now[0].z, "yaw": now[1], "pitch": now[2]})
+	_send({"type": "pose", "e": epoch, "x": now[0].x, "y": now[0].y, "z": now[0].z, "yaw": now[1], "pitch": now[2]})
 
 func _send(message: Dictionary) -> void:
 	if socket and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -196,12 +226,13 @@ func send_msg(data: Dictionary, reliable := true) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _reliable(data: Dictionary) -> void:
-	received.emit(data)
+	_deliver(data)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _fast(data: Dictionary) -> void:
-	received.emit(data)
+	_deliver(data)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func pose(at: Vector3, yaw: float, pitch: float) -> void:
-	remote_pose = [at, yaw, pitch]
+func pose(e: int, at: Vector3, yaw: float, pitch: float) -> void:
+	if e == epoch:
+		remote_pose = [at, yaw, pitch]
