@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const STUN = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
+const ICE = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
 
 export default {
   async fetch(request, env) {
@@ -18,24 +18,6 @@ export default {
     return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(new Request(url, request));
   },
 };
-
-async function iceServers(env) {
-  try {
-    const reply = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${env.TURN_API_TOKEN}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ ttl: 21600 }),
-    });
-    if (!reply.ok) return STUN;
-    const data = await reply.json();
-    return [data.iceServers]
-      .flat()
-      .map((s) => ({ ...s, urls: [s.urls].flat().filter((u) => !/:53(\?|$)|transport=tcp|^turns:/.test(u)) }))
-      .filter((s) => s.urls.length);
-  } catch {
-    return STUN;
-  }
-}
 
 export class Room extends DurableObject {
   async fetch(request) {
@@ -57,7 +39,7 @@ export class Room extends DurableObject {
         server.send(JSON.stringify({ type: "code", code: url.searchParams.get("code") }));
         await this.ctx.storage.setAlarm(Date.now() + 600000);
       } else {
-        const ready = JSON.stringify({ type: "ready", ice: await iceServers(this.env) });
+        const ready = JSON.stringify({ type: "ready", ice: ICE });
         for (const socket of [hosts[0], server]) socket.send(ready);
       }
     }
@@ -82,6 +64,7 @@ export class Room extends DurableObject {
   }
 
   alarm() {
+    if (this.ctx.getWebSockets("join").length) return;
     for (const socket of this.ctx.getWebSockets()) socket.close(4002, "Room expired");
   }
 }
