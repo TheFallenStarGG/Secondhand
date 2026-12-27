@@ -13,9 +13,3 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: worker
-          secrets: |
-            TURN_KEY_ID
-            TURN_API_TOKEN
-        env:
-          TURN_KEY_ID: ${{ secrets.TURN_KEY_ID }}
-          TURN_API_TOKEN: ${{ secrets.TURN_API_TOKEN }}
