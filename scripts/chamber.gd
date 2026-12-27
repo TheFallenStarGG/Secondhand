@@ -11,6 +11,8 @@ var exit_at := Vector3.ZERO
 var snaps: Array[Vector3] = []
 var objects: Array = []
 var doors: Array = []
+var limits := Vector3.ZERO
+var safe := {}
 
 func spawn(side: int) -> Vector3:
 	return OFFSET * side + Vector3(-1.5 + 3.0 * side, 0.1, spawn_z)
@@ -39,6 +41,10 @@ func shell(side: int, width: float, front: float, back: float) -> void:
 	var t := tint(side)
 	var length := front - back
 	var middle := (front + back) / 2.0
+	limits = Vector3(width / 2.0, back, front)
+	var roof := box(o + Vector3(0, 7.25, middle), Vector3(width + 1, 0.5, length + 1), t.darkened(0.6))
+	var roof_visual: MeshInstance3D = roof.get_child(0)
+	roof_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for x in [-1.0, 1.0]:
 		box(o + Vector3(x * (width / 2.0 + 0.25), 1, middle), Vector3(0.5, 12, length), t.darkened(0.55))
 		var z := back + 2.0
@@ -56,7 +62,7 @@ func shell(side: int, width: float, front: float, back: float) -> void:
 		decor(o + Vector3(0, 6.6, beam), Vector3(width, 0.35, 0.35), t.darkened(0.7))
 		beam += 6.0
 	for z in [back + length * 0.25, front - length * 0.25]:
-		decor(o + Vector3(0, 6.1, z), Vector3(0.05, 0.8, 0.05), Color.BLACK)
+		decor(o + Vector3(0, 6.3, z), Vector3(0.05, 1.4, 0.05), Color.BLACK)
 		decor(o + Vector3(0, 5.6, z), Vector3(0.7, 0.25, 0.7), t, true)
 		var lamp := OmniLight3D.new()
 		lamp.position = o + Vector3(0, 5.2, z)
@@ -132,6 +138,36 @@ func item(side: int, type: String, label: String, size: Vector3, weight: float, 
 	object.position = at + OFFSET * side
 	add_child(object)
 	objects.append(object)
+	safe[object] = [object.global_transform, object.scale_factor, object.side]
+
+func is_socket(point: Vector3) -> bool:
+	for spot in snaps:
+		for side in 2:
+			if point.distance_to(spot + OFFSET * side) < 0.2:
+				return true
+	return false
+
+func recover() -> String:
+	var returned := ""
+	for object in objects:
+		if object.collision_layer == 0:
+			continue
+		var local: Vector3 = object.global_position - (OFFSET if object.global_position.x > 500.0 else Vector3.ZERO)
+		if abs(local.x) < limits.x and local.z > limits.y and local.z < limits.z and local.y > -1.5 and local.y < 7.0:
+			if object.sleeping and not object.freeze:
+				safe[object] = [object.global_transform, object.scale_factor, object.side]
+			continue
+		var state: Array = safe[object]
+		if not is_equal_approx(object.scale_factor, state[1]):
+			object.apply_factor(state[1])
+		object.side = state[2]
+		object.freeze = false
+		object.global_transform = state[0]
+		object.linear_velocity = Vector3.ZERO
+		object.angular_velocity = Vector3.ZERO
+		object.sleeping = false
+		returned = object.display_name
+	return returned
 
 func door(side: int, width: float, z: float, plate: Vector3, need: float) -> void:
 	var o := OFFSET * side
