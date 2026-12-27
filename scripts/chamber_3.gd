@@ -1,9 +1,10 @@
 extends "res://scripts/chamber.gd"
 
 func _ready() -> void:
-	title = "3. The Doorstop"
-	hint = "Lock an object to mark the floor under it. A door waits for nobody."
-	exit_at = Vector3(0, 2, -12)
+	title = "3. Dead Consoles"
+	hint = "Power your pads with weight, then step them in an order only your partner can read."
+	exit_at = Vector3(0, 0, -9)
+	sends = 3
 	wall_color = Color(0.58, 0.47, 0.3)
 	wall_type = "stone"
 	door_color = Color(0.6, 0.4, 0.18)
@@ -13,16 +14,18 @@ func _ready() -> void:
 	atmosphere(Color.BLACK, Color(0.02, 0.07, 0.07), Color(0.35, 0.55, 0.55), 0.35, 0.015, Vector3.ZERO, Color.WHITE, 0.0)
 	for side in 2:
 		enclose(side, 18, 12, -14, false)
-		floor_slab(side, 18, 12, -9, 0)
-		floor_slab(side, 18, -9, -14, 2)
-		ledge(side, 18, -9, 2)
+		floor_slab(side, 18, 12, -14, 0)
 		_scenery(side)
-	door(0, 18, -4, Vector3.ZERO, 0)
-	door(1, 18, -4, Vector3(0, 0, -1), 1200)
-	item(0, "boulder", "Fallen slab", Vector3(4, 2.4, 1), 300, Vector3(0, 1.2, -4))
-	item(0, "crate", "Empty crate", Vector3(2, 2, 2), 2, Vector3(-6, 1, 5))
-	item(1, "statue", "Statue", Vector3(1.2, 3, 1.2), 90, Vector3(5, 1.5, 6))
-	item(1, "crate", "Tiny box", Vector3(0.4, 0.4, 0.4), 3, Vector3(-4, 0.2, 4))
+	door(0, -4.0, [plate(0, Vector3(-5, 0, -1), 70, 90)], secret(0, 5))
+	door(1, -4.0, [plate(1, Vector3(5, 0, -1), 25, 35)], secret(1, 5))
+	keypad(0, doors[0].code)
+	keypad(1, doors[1].code)
+	words(1, "PARTNER'S POWER PLATE NEEDS 70-90 kg", Vector3(0, 4.6, 11.9)).rotation.y = PI
+	words(0, "PARTNER'S POWER PLATE NEEDS 25-35 kg", Vector3(0, 4.6, 11.9)).rotation.y = PI
+	item(0, "crate", "Crate", Vector3(1, 1, 1), 40, Vector3(-4, 0.5, 8))
+	item(0, "anvil", "Small anvil", Vector3(0.5, 0.5, 0.5), 10, Vector3(4, 0.25, 8))
+	item(1, "barrel", "Barrel", Vector3(1, 1, 1), 30, Vector3(4, 0.5, 8))
+	item(1, "crate", "Tiny box", Vector3(0.5, 0.5, 0.5), 15, Vector3(-4, 0.25, 8))
 	exit_pads()
 
 func _scenery(side: int) -> void:
