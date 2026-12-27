@@ -1,0 +1,145 @@
+extends Node
+
+signal status(text: String)
+signal connected
+
+const SERVER := "__SIGNAL_URL__"
+
+var socket: WebSocketPeer
+var conn: WebRTCPeerConnection
+var online := false
+var side := 0
+var remote_pose: Array = []
+var notice := ""
+var waiting := 0.0
+var linger := 0.0
+
+func _ready() -> void:
+	multiplayer.peer_connected.connect(_on_peer)
+	multiplayer.peer_disconnected.connect(_on_gone)
+
+func host() -> void:
+	_open("/host", 0)
+
+func join(code: String) -> void:
+	_open("/join?code=" + code.strip_edges().to_upper().uri_encode(), 1)
+
+func _open(path: String, as_side: int) -> void:
+	cancel()
+	var base := SERVER.replace("https://", "wss://").trim_suffix("/")
+	if not base.begins_with("wss://"):
+		status.emit("This build has no server address. Set SIGNAL_URL and rebuild")
+		return
+	side = as_side
+	socket = WebSocketPeer.new()
+	if socket.connect_to_url(base + path) != OK:
+		socket = null
+		status.emit("Could not reach the server")
+		return
+	status.emit("Contacting server...")
+
+func cancel() -> void:
+	if socket:
+		socket.close()
+	socket = null
+	conn = null
+	online = false
+	remote_pose = []
+	waiting = 0.0
+	linger = 0.0
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+
+func leave(reason := "") -> void:
+	cancel()
+	notice = reason
+	Engine.remove_meta("mode")
+	get_tree().reload_current_scene()
+
+func _fail(reason: String) -> void:
+	cancel()
+	status.emit(reason)
+
+func _process(delta: float) -> void:
+	if waiting > 0.0 and not online:
+		waiting -= delta
+		if waiting <= 0.0:
+			_fail("Could not connect the two devices. Try again or switch network")
+	if not socket:
+		return
+	socket.poll()
+	while socket and socket.get_available_packet_count() > 0:
+		var message = JSON.parse_string(socket.get_packet().get_string_from_utf8())
+		if message is Dictionary:
+			_handle(message)
+	if not socket:
+		return
+	if linger > 0.0:
+		linger -= delta
+		if linger <= 0.0:
+			socket.close()
+			socket = null
+	elif socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+		socket = null
+		if not online:
+			_fail("Lost connection to the server")
+
+func _handle(message: Dictionary) -> void:
+	match message.get("type", ""):
+		"code":
+			status.emit("Room code: %s\nWaiting for your partner..." % message.code)
+		"ready":
+			_start(message.ice)
+		"sdp":
+			if conn:
+				conn.set_remote_description(message.kind, message.sdp)
+		"ice":
+			if conn:
+				conn.add_ice_candidate(message.media, int(message.index), message.name)
+		"error":
+			_fail(message.text)
+		"left":
+			if not online:
+				_fail("The other player left")
+
+func _start(ice: Array) -> void:
+	status.emit("Partner found. Connecting...")
+	var rtc := WebRTCMultiplayerPeer.new()
+	if side == 0:
+		rtc.create_server()
+	else:
+		rtc.create_client(2)
+	conn = WebRTCPeerConnection.new()
+	if conn.initialize({"iceServers": ice}) != OK:
+		_fail("WebRTC failed to start. Is the plugin in this build?")
+		return
+	conn.session_description_created.connect(_on_description)
+	conn.ice_candidate_created.connect(_on_candidate)
+	rtc.add_peer(conn, 2 if side == 0 else 1)
+	multiplayer.multiplayer_peer = rtc
+	waiting = 25.0
+	if side == 0:
+		conn.create_offer()
+
+func _send(message: Dictionary) -> void:
+	if socket and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		socket.send_text(JSON.stringify(message))
+
+func _on_description(type: String, sdp: String) -> void:
+	conn.set_local_description(type, sdp)
+	_send({"type": "sdp", "kind": type, "sdp": sdp})
+
+func _on_candidate(media: String, index: int, label: String) -> void:
+	_send({"type": "ice", "media": media, "index": index, "name": label})
+
+func _on_peer(_id: int) -> void:
+	online = true
+	linger = 3.0
+	connected.emit()
+
+func _on_gone(_id: int) -> void:
+	if online:
+		leave.call_deferred("Partner disconnected")
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func pose(at: Vector3, yaw: float) -> void:
+	remote_pose = [at, yaw]
