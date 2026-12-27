@@ -6,7 +6,6 @@ const Player = preload("res://scripts/player.gd")
 const Avatar = preload("res://scripts/avatar.gd")
 const TouchControls = preload("res://scripts/touch_controls.gd")
 
-const PAIR_NAMES := ["Loading Dock", "Broken Bridge", "The Doorstop", "Random"]
 const PAD_RADIUS := 0.95
 
 var player
@@ -24,7 +23,6 @@ var role := ""
 var partner := ""
 var match_pad := -1
 var code_sent := false
-var host_level := 0
 var starting := false
 
 var menu: Control
@@ -56,7 +54,7 @@ func _ready() -> void:
 		note.text = Net.notice
 		Net.notice = ""
 	else:
-		note.text = "Stand on a pad. Another player on the pad beside it becomes your partner"
+		note.text = "Stand on a pad. Your partner takes the other one"
 	_connect_lobby()
 
 func _exit_tree() -> void:
@@ -67,28 +65,83 @@ func _exit_tree() -> void:
 func _build_room() -> void:
 	var room := Chamber.new()
 	add_child(room)
-	room.shell(0, 28.0, 14.0, -14.0)
+	room.wall_color = Color(0.18, 0.16, 0.22)
+	room.floor_color = Color(0.22, 0.22, 0.28)
+	room.floor_type = "stone"
+	room.atmosphere(Color(0.01, 0.015, 0.06), Color(0.14, 0.1, 0.26), Color(0.5, 0.5, 0.8), 0.45, 0.004, Vector3(-50, -30, 0), Color(0.55, 0.65, 1.0), 0.35)
+	room.enclose(0, 28.0, 14.0, -14.0, true, false)
 	room.floor_slab(0, 28.0, 14.0, -14.0, 0.0)
-	for pair in 4:
-		var centre := Vector3(-9.0 + pair * 6.0, 0.0, -4.0)
-		var color := Color.from_hsv(0.08 + pair * 0.22, 0.6, 0.95)
-		for half in 2:
-			var at := centre + Vector3(-1.15 + half * 2.3, 0.0, 0.0)
-			pads.append(at)
-			var disc := CylinderMesh.new()
-			disc.top_radius = PAD_RADIUS
-			disc.bottom_radius = PAD_RADIUS
-			disc.height = 0.04
-			var material := StandardMaterial3D.new()
-			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			material.albedo_color = color
-			var visual := MeshInstance3D.new()
-			visual.mesh = disc
-			visual.material_override = material
-			visual.position = at + Vector3(0.0, 0.02, 0.0)
-			add_child(visual)
-		_sign(PAIR_NAMES[pair], centre + Vector3(0.0, 2.8, 0.0), 80)
-	_sign("Secondhand lobby", Vector3(0.0, 5.0, -13.0), 160)
+	for i in 90:
+		var star := Vector3(fmod(i * 37.0, 80.0) - 40.0, 14.0 + fmod(i * 13.0, 22.0), fmod(i * 53.0, 90.0) - 45.0)
+		room.orb(star, 0.06 + fmod(i * 0.013, 0.07), Color(0.9, 0.92, 1.0))
+	room.orb(Vector3(18, 24, -40), 2.5, Color(0.95, 0.95, 0.85))
+	for x in [-14.0, 14.0]:
+		for i in 14:
+			room.decor(Vector3(x, 0.7, -13.0 + i * 2.0), Vector3(0.2, 1.4, 0.2), Color(0.3, 0.2, 0.14), "wood")
+		room.decor(Vector3(x, 1.1, 0), Vector3(0.1, 0.15, 28), Color(0.3, 0.2, 0.14), "wood")
+	for i in 14:
+		var x := -26.0 + i * 4.0
+		var height := 7.0 + fmod(i * 5.0, 8.0)
+		for z in [-22.0, 23.0]:
+			room.decor(Vector3(x, height / 2.0, z), Vector3(3.4, height, 2.0), Color(0.08, 0.07, 0.14), "plaster")
+			var face: float = z + (1.05 if z < 0.0 else -1.05)
+			for j in 3:
+				room.decor(Vector3(x - 0.8 + fmod(j * 1.3, 1.8), height - 1.2 - j * 1.6, face), Vector3(0.6, 0.8, 0.05), Color(1.0, 0.78, 0.4), "plaster", true)
+	var cloths := [Color(0.85, 0.2, 0.25), Color(0.1, 0.6, 0.65), Color(0.9, 0.6, 0.1), Color(0.55, 0.3, 0.75), Color(0.25, 0.65, 0.3), Color(0.9, 0.4, 0.6)]
+	for i in 6:
+		var side := -1.0 if i < 3 else 1.0
+		_stall(room, Vector3(side * 11.0, 0, -8.0 + (i % 3) * 7.0), side, cloths[i], i)
+	var bulbs := [Color(1.0, 0.8, 0.35), Color(1.0, 0.35, 0.45), Color(0.35, 0.85, 1.0), Color(0.55, 1.0, 0.45)]
+	for z in [-6.0, 1.0, 8.0]:
+		for x in [-9.5, 9.5]:
+			room.cylinder(Vector3(x, 2.7, z), 0.08, 5.4, Color(0.12, 0.12, 0.15))
+		for i in 25:
+			var x := -9.5 + i * 0.79
+			var sag := 1.0 - pow(x / 9.5, 2.0)
+			room.orb(Vector3(x, 5.3 - sag * 1.0, z), 0.09, bulbs[i % 4])
+		room.lamp(Vector3(0, 4.0, z), Color(1.0, 0.75, 0.5), 1.4, 12.0)
+	room.decor(Vector3(0, 3.0, -13.4), Vector3(13, 6, 0.8), Color(0.12, 0.3, 0.32), "wood")
+	for x in [-4.0, 4.0]:
+		room.decor(Vector3(x, 1.8, -12.95), Vector3(3.2, 2.4, 0.08), Color(1.0, 0.75, 0.35), "plaster", true)
+		for dx in [-0.55, 0.55]:
+			room.decor(Vector3(x + dx, 1.8, -12.88), Vector3(0.08, 2.4, 0.05), DARK, "wood")
+	room.decor(Vector3(0, 1.5, -12.95), Vector3(2.2, 3.0, 0.1), DARK, "wood")
+	room.decor(Vector3(0, 4.7, -12.9), Vector3(8.4, 1.5, 0.15), DARK, "wood")
+	_sign("SECONDHAND", Vector3(0, 4.7, -12.75), 220).modulate = Color(1.0, 0.75, 0.3)
+	room.cylinder(Vector3(0, 0.005, -3.0), 3.4, 0.02, Color(0.45, 0.28, 0.14), "wood")
+	for half in 2:
+		var at := Vector3(-1.3 + half * 2.6, 0.0, -3.0)
+		pads.append(at)
+		var color := Color(1.0, 0.7, 0.35) if half == 0 else Color(0.4, 0.7, 1.0)
+		room.cylinder(at + Vector3(0, 0.025, 0), PAD_RADIUS, 0.02, color, "plaster", true)
+		room.cylinder(at + Vector3(0, 0.035, 0), PAD_RADIUS - 0.14, 0.02, color.darkened(0.6), "metal")
+	_sign("Stand together to start", Vector3(0.0, 2.7, -3.0), 72)
+
+func _stall(room, at: Vector3, side: float, cloth: Color, kind: int) -> void:
+	var wood := Color(0.42, 0.28, 0.16)
+	room.box(at + Vector3(0, 0.5, 0), Vector3(1.6, 1.0, 3.6), wood, "wood")
+	for x in [-1.0, 1.0]:
+		for z in [-1.8, 1.8]:
+			room.decor(at + Vector3(x, 1.5, z), Vector3(0.12, 3.0, 0.12), DARK, "wood")
+	for i in 8:
+		var stripe := cloth if i % 2 == 0 else Color(0.95, 0.9, 0.8)
+		room.decor(at + Vector3(0, 3.1, -1.75 + i * 0.5), Vector3(2.6, 0.12, 0.5), stripe, "plaster")
+		room.decor(at + Vector3(-side * 1.3, 2.9, -1.75 + i * 0.5), Vector3(0.05, 0.35, 0.5), stripe, "plaster")
+	for i in 4:
+		var spot := at + Vector3(-side * 0.2, 1.0, -1.35 + i * 0.9)
+		var shade := Color.from_hsv(fmod(kind * 0.17 + i * 0.23, 1.0), 0.55, 0.75)
+		match (kind + i) % 4:
+			0:
+				room.decor(spot + Vector3(0, 0.25, 0), Vector3(0.5, 0.5, 0.5), shade, "wood")
+			1:
+				room.cylinder(spot + Vector3(0, 0.35, 0), 0.18, 0.7, shade)
+			2:
+				room.orb(spot + Vector3(0, 0.25, 0), 0.22, shade)
+			3:
+				room.decor(spot + Vector3(0, 0.1, 0), Vector3(0.6, 0.2, 0.45), shade, "plaster")
+				room.decor(spot + Vector3(0, 0.3, 0), Vector3(0.45, 0.2, 0.35), shade.lightened(0.3), "plaster")
+
+const DARK := Color(0.16, 0.1, 0.07)
 
 func _sign(text: String, at: Vector3, px: int) -> Label3D:
 	var made := Label3D.new()
@@ -150,19 +203,10 @@ func _build_ui(layer: CanvasLayer) -> void:
 	join_row.add_child(entry)
 	join_row.add_child(Ui.button("Join", _join_private, 60, true))
 
-	page.add_child(Ui.label("Host a room", 18, Ui.MUTED))
-	page.add_child(_chamber_row(_host_private))
-	page.add_child(Ui.label("Practice alone", 18, Ui.MUTED))
-	page.add_child(_chamber_row(_solo))
+	page.add_child(Ui.button("Host a room", _host_private))
+	page.add_child(Ui.button("Play solo", _solo))
 	page.add_child(Ui.button("Resume", _toggle_menu, 60, true))
 	page.add_child(Ui.button("Back to title", _title))
-
-func _chamber_row(action: Callable) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	for level in 3:
-		row.add_child(Ui.button(PAIR_NAMES[level], action.bind(level)))
-	return row
 
 func _toggle_menu() -> void:
 	menu.visible = not menu.visible
@@ -178,10 +222,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.physical_keycode == KEY_M or event.physical_keycode == KEY_ESCAPE:
 			_toggle_menu()
 
-func _host_private(level: int) -> void:
+func _host_private() -> void:
 	_reset_match()
 	role = "private"
-	host_level = level
 	_toggle_menu()
 	Net.host()
 
@@ -192,9 +235,9 @@ func _join_private() -> void:
 	_toggle_menu()
 	Net.join(code)
 
-func _solo(level: int) -> void:
+func _solo() -> void:
 	Net.cancel()
-	Engine.set_meta("level", level)
+	Engine.set_meta("level", 0)
 	Engine.set_meta("mode", "solo")
 	get_tree().reload_current_scene.call_deferred()
 
@@ -211,9 +254,9 @@ func _on_connected() -> void:
 	if Net.side != 0 or starting:
 		return
 	starting = true
-	Engine.set_meta("level", host_level)
+	Engine.set_meta("level", 0)
 	Engine.set_meta("mode", "online")
-	Net.new_level(host_level)
+	Net.new_level(0)
 	get_tree().reload_current_scene.call_deferred()
 
 func _connect_lobby() -> void:
@@ -246,6 +289,7 @@ func _process(delta: float) -> void:
 	for id in others:
 		var other: Dictionary = others[id]
 		var node: Node3D = other.node
+		other.node.waiting = other.pad >= 0
 		var blend: float = min(1.0, delta * 12.0)
 		node.position = node.position.lerp(other.at, blend)
 		node.rotation.y = lerp_angle(node.rotation.y, other.yaw, blend)
@@ -339,8 +383,6 @@ func _begin_match(as_role: String, name_of_partner: String) -> void:
 	role = as_role
 	partner = name_of_partner
 	match_pad = my_pad
-	var pair := match_pad >> 1
-	host_level = pair if pair < 3 else randi() % 3
 	note.text = "Matched with %s. Stay on your pad..." % partner
 	if role == "host":
 		Net.host()
@@ -374,9 +416,9 @@ func _check_pad() -> void:
 		_reset_match()
 		note.text = "Pairing cancelled"
 	elif role == "" and now >= 0:
-		note.text = "Waiting for a partner on the other %s pad..." % PAIR_NAMES[now >> 1]
+		note.text = "Waiting for a partner on the other pad..."
 	elif role == "" and now < 0:
-		note.text = "Stand on a pad. Another player on the pad beside it becomes your partner"
+		note.text = "Stand on a pad. Your partner takes the other one"
 
 func _add(data: Dictionary) -> void:
 	var id := int(data.id)
