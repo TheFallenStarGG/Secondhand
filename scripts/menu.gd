@@ -1,63 +1,80 @@
-extends PanelContainer
+extends Control
+
+const Ui = preload("res://scripts/ui.gd")
 
 var interaction
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	grow_horizontal = Control.GROW_DIRECTION_BOTH
-	grow_vertical = Control.GROW_DIRECTION_BOTH
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.06, 0.09, 0.94)
-	style.set_corner_radius_all(18)
-	style.set_content_margin_all(22)
-	add_theme_stylebox_override("panel", style)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
-	add_child(column)
-	var info := Label.new()
-	info.custom_minimum_size = Vector2(520, 0)
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.text = interaction.chamber.title + "\n" + interaction.chamber.hint
-	if not interaction.touch:
-		info.text += "\n\nTab switch, R restart, Z undo, E grab, Q ping\nJ/L turn, I/K tip, U/O roll, Shift 15° steps\nWheel push/pull, V level, X square"
-	column.add_child(info)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	column.add_child(grid)
-	_button(grid, "Resume", toggle)
-	_button(grid, "Undo", func():
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	theme = Ui.theme()
+	var shade := ColorRect.new()
+	shade.color = Color(Ui.INK, 0.72)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
+	var middle := CenterContainer.new()
+	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(middle)
+	var panel := PanelContainer.new()
+	var style := Ui.box(Ui.INK, Ui.RAISED, 0, 10)
+	style.set_border_width_all(2)
+	style.set_content_margin_all(28)
+	panel.add_theme_stylebox_override("panel", style)
+	middle.add_child(panel)
+	var page := VBoxContainer.new()
+	page.custom_minimum_size.x = 760
+	page.add_theme_constant_override("separation", 16)
+	panel.add_child(page)
+	page.add_child(Ui.label(interaction.chamber.title, 34))
+	page.add_child(Ui.label(interaction.chamber.hint, 19, Ui.MUTED))
+	var sides := HBoxContainer.new()
+	sides.add_theme_constant_override("separation", 24)
+	page.add_child(sides)
+
+	var game := _column(sides, "Game")
+	game.add_child(Ui.button("Resume", toggle, 60, true))
+	game.add_child(Ui.button("Undo", func():
 		toggle()
-		interaction.undo())
-	for text in ["Bigger", "Smaller", "Ready", "Wait"]:
-		_button(grid, "Say: " + text, func():
-			interaction.send(text)
-			toggle())
-	_button(grid, "Restart chamber", func(): interaction.restart())
+		interaction.undo()))
+	game.add_child(Ui.button("Restart chamber", func(): interaction.restart()))
 	if not Net.online:
-		_button(grid, "Next chamber", func(): interaction.next_chamber())
-	_button(grid, "Main menu", func(): Net.leave())
+		game.add_child(Ui.button("Next chamber", func(): interaction.next_chamber()))
+	game.add_child(Ui.button("Back to lobby", func(): Net.leave()))
+
+	var talk := _column(sides, "Tell your partner")
+	var quick := GridContainer.new()
+	quick.columns = 2
+	quick.add_theme_constant_override("h_separation", 10)
+	quick.add_theme_constant_override("v_separation", 10)
+	talk.add_child(quick)
+	for word in ["Bigger", "Smaller", "Ready", "Wait"]:
+		quick.add_child(Ui.button(word, func():
+			interaction.send(word)
+			toggle(), 52))
 	if Net.online:
 		var voice = Net.voice
-		_voice_button(grid, func(): return "Mic: " + ("Muted" if voice.muted else "On"), func(): voice.muted = not voice.muted)
-		_voice_button(grid, func(): return "Push to talk" if voice.push_to_talk else "Open mic", func(): voice.push_to_talk = not voice.push_to_talk)
-		_voice_button(grid, func(): return "Mic pickup: " + voice.THRESHOLD_NAMES[voice.sensitivity], func(): voice.sensitivity = (voice.sensitivity + 1) % 3)
-		_voice_button(grid, func(): return "Partner: %d%%" % roundi(voice.VOLUMES[voice.volume] * 100), voice.cycle_volume)
+		talk.add_child(Ui.label("Voice", 18, Ui.MUTED))
+		_setting(talk, func(): return "Microphone: " + ("muted" if voice.muted else "on"), func(): voice.muted = not voice.muted)
+		_setting(talk, func(): return "Talk mode: " + ("push to talk" if voice.push_to_talk else "open mic"), func(): voice.push_to_talk = not voice.push_to_talk)
+		_setting(talk, func(): return "Mic pickup: " + voice.THRESHOLD_NAMES[voice.sensitivity].to_lower(), func(): voice.sensitivity = (voice.sensitivity + 1) % 3)
+		_setting(talk, func(): return "Partner volume: %d%%" % roundi(voice.VOLUMES[voice.volume] * 100), voice.cycle_volume)
+
+	if not interaction.touch:
+		page.add_child(Ui.label("Tab switch, R restart, Z undo, E grab, Q ping, B mute, T talk\nJ/L turn, I/K tip, U/O roll, Shift 15° steps, wheel push or pull, V level, X square", 16, Ui.MUTED))
 	visible = false
 
-func _voice_button(grid: GridContainer, text: Callable, action: Callable) -> void:
-	var button := _button(grid, text.call(), action)
-	button.pressed.connect(func(): button.text = text.call())
+func _column(into: HBoxContainer, heading: String) -> VBoxContainer:
+	var made := VBoxContainer.new()
+	made.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	made.add_theme_constant_override("separation", 10)
+	made.add_child(Ui.label(heading, 18, Ui.MUTED))
+	into.add_child(made)
+	return made
 
-func _button(grid: GridContainer, text: String, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.custom_minimum_size = Vector2(255, 58)
-	button.add_theme_font_size_override("font_size", 22)
-	button.pressed.connect(action)
-	grid.add_child(button)
-	return button
+func _setting(into: VBoxContainer, text: Callable, action: Callable) -> void:
+	var made := Ui.button(text.call(), action, 48)
+	made.add_theme_font_size_override("font_size", 19)
+	made.pressed.connect(func(): made.text = text.call())
+	into.add_child(made)
 
 func toggle() -> void:
 	visible = not visible
