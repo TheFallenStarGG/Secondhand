@@ -11,7 +11,6 @@ var pending := {}
 var pressing := false
 var born := 0
 
-# False once a restart or level change has made this scene out of date.
 func current() -> bool:
 	return is_inside_tree() and born == Net.epoch
 
@@ -79,6 +78,9 @@ func _on_message(data: Dictionary) -> void:
 		"s":
 			if client() and int(data.e) == Net.epoch:
 				_apply(data)
+		"cue":
+			if client():
+				game.cued.emit(int(data.w), str(data.n))
 		"say":
 			game.show_text(data.text)
 		"note":
@@ -146,7 +148,7 @@ func _encode() -> Dictionary:
 		"off": [_index(game.offers[0]), _index(game.offers[1])],
 		"car": [_index(game.carried[0]), _index(game.carried[1])],
 		"cd": snappedf(game.countdown, 0.1), "c": game.complete, "lv": game.level.duplicate(),
-		"pr": snappedf(game.progress[1], 0.05),
+		"pr": [snappedf(game.progress[0], 0.05), snappedf(game.progress[1], 0.05)],
 	}
 
 func _apply(data: Dictionary) -> void:
@@ -175,7 +177,7 @@ func _apply(data: Dictionary) -> void:
 	game.players[1].load_weight = held.mass if held else 0.0
 	game.countdown = data.cd
 	game.complete = data.c
-	game.progress[1] = data.pr
+	game.progress = [data.pr[0], data.pr[1]]
 	for i in game.chamber.doors.size():
 		var door: Dictionary = game.chamber.doors[i]
 		door.panel.position.y = data.d[i][0]
