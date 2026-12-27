@@ -24,6 +24,7 @@ var look_finger := -1
 var jump_finger := -1
 var offer_finger := -1
 var marker_finger := -1
+var talk_finger := -1
 var jump_queued := false
 var drag_fingers := {}
 var holding := false
@@ -53,6 +54,8 @@ func _buttons() -> Dictionary:
 	}
 	if Net.online:
 		list.erase("SWITCH")
+		if Net.voice.push_to_talk:
+			list["TALK"] = [size - Vector2(100, 360), 40.0]
 	if editing:
 		var tools := ["ROTATE", "ROLL", "LEVEL", "SQUARE"]
 		if holding:
@@ -71,6 +74,8 @@ func reset() -> void:
 	offer_finger = -1
 	marker_finger = -1
 	drag_fingers.clear()
+	talk_finger = -1
+	Net.voice.touch_talk = false
 	move = Vector2.ZERO
 	queue_redraw()
 
@@ -114,6 +119,9 @@ func _press(index: int, at: Vector2) -> void:
 			"MARK":
 				marker_finger = index
 				marker_pressed.emit()
+			"TALK":
+				talk_finger = index
+				Net.voice.touch_talk = true
 			"GRAB": grab_pressed.emit()
 			"PING": ping_pressed.emit()
 			"MENU": menu_pressed.emit()
@@ -143,6 +151,9 @@ func _release(index: int) -> void:
 		offer_released.emit()
 	if index == marker_finger:
 		marker_finger = -1
+	if index == talk_finger:
+		talk_finger = -1
+		Net.voice.touch_talk = false
 	queue_redraw()
 
 func _draw() -> void:
@@ -158,6 +169,8 @@ func _draw() -> void:
 		pressed.append("MARK")
 	if jump_finger != -1:
 		pressed.append("JUMP")
+	if talk_finger != -1:
+		pressed.append("TALK")
 	var buttons := _buttons()
 	for title in buttons:
 		var c: Vector2 = buttons[title][0]
