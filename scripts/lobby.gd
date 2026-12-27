@@ -1,81 +1,87 @@
 extends Control
 
+const Ui = preload("res://scripts/ui.gd")
+const WIDTH := 460.0
+
+# Two crates trading places behind the menu.
+class Backdrop extends Control:
+	var age := 0.0
+
+	func _process(delta: float) -> void:
+		age += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Ui.INK)
+		var clear := Color(Ui.INK, 0.0)
+		var corners := PackedVector2Array([Vector2(size.x * 0.4, 0), Vector2(size.x, 0), size, Vector2(size.x * 0.4, size.y)])
+		draw_polygon(corners, PackedColorArray([clear, Color(Ui.COOL, 0.14), Color(Ui.WARM, 0.14), clear]))
+		var centre := Vector2(size.x * 0.72, size.y * 0.5)
+		var swing := age * 0.25
+		var offset := Vector2(cos(swing) * 190.0, sin(swing) * 90.0)
+		_crate(centre + offset, 95.0 + 25.0 * sin(swing), Ui.WARM)
+		_crate(centre - offset, 95.0 - 25.0 * sin(swing), Ui.COOL)
+
+	func _crate(at: Vector2, half: float, color: Color) -> void:
+		var turn := Basis(Vector3.RIGHT, 0.5) * Basis(Vector3.UP, age * 0.35)
+		var points: Array[Vector2] = []
+		for i in 8:
+			var corner := turn * Vector3(1 if i & 1 else -1, 1 if i & 2 else -1, 1 if i & 4 else -1)
+			points.append(at + Vector2(corner.x, -corner.y) * half)
+		for i in 8:
+			for bit in [1, 2, 4]:
+				if not i & bit:
+					draw_line(points[i], points[i | bit], Color(color, 0.75), 3.0, true)
+
+const NAME_FILE := "user://name.txt"
+
 var column: VBoxContainer
-var info: Label
-var code: LineEdit
+var entry: LineEdit
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var shade := ColorRect.new()
-	shade.color = Color(0.05, 0.06, 0.09)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(shade)
+	theme = Ui.theme()
+	Net.cancel()
+	var back := Backdrop.new()
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(back)
 	column = VBoxContainer.new()
-	column.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	column.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	column.offset_top = 40
-	column.custom_minimum_size = Vector2(420, 0)
+	column.position = Vector2(110, 56)
+	column.custom_minimum_size = Vector2(WIDTH, 0)
+	column.size.x = WIDTH
 	column.add_theme_constant_override("separation", 14)
 	add_child(column)
-	Net.status.connect(_on_status)
-	Net.connected.connect(_on_connected)
-	_home()
+	var title := Ui.label("Secondhand", 76)
+	var heavy := FontVariation.new()
+	heavy.base_font = ThemeDB.fallback_font
+	heavy.variation_embolden = 0.9
+	title.add_theme_font_override("font", heavy)
+	column.add_child(title)
+	column.add_child(Ui.label("Two rooms. Trade what you have for what you need.", 20, Ui.MUTED))
+	column.add_child(Ui.label("Your name", 20, Ui.MUTED))
+	entry = LineEdit.new()
+	entry.max_length = 16
+	entry.placeholder_text = "Player"
+	entry.custom_minimum_size = Vector2(WIDTH, 68)
+	entry.add_theme_font_size_override("font_size", 30)
+	if FileAccess.file_exists(NAME_FILE):
+		entry.text = FileAccess.get_file_as_string(NAME_FILE)
+	entry.text_submitted.connect(func(_text): _play())
+	column.add_child(entry)
+	column.add_child(Ui.button("Play", _play, 76, true))
 
-func _clear(heading: String) -> void:
-	for child in column.get_children():
-		child.queue_free()
-	_label(heading, 44)
-
-func _label(text: String, px: int) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_size_override("font_size", px)
-	column.add_child(label)
-	return label
-
-func _button(text: String, action: Callable) -> void:
-	var button := Button.new()
-	button.text = text
-	button.custom_minimum_size = Vector2(420, 64)
-	button.add_theme_font_size_override("font_size", 26)
-	button.pressed.connect(action)
-	column.add_child(button)
-
-func _home() -> void:
-	Net.cancel()
-	_clear("Secondhand")
-	_button("Singleplayer", _single)
-	_button("Multiplayer", _multi)
-	info = _label(Net.notice, 20)
-	Net.notice = ""
-
-func _multi() -> void:
-	Net.cancel()
-	_clear("Multiplayer")
-	_button("Host a room", Net.host)
-	code = LineEdit.new()
-	code.placeholder_text = "ROOM CODE"
-	code.max_length = 5
-	code.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	code.custom_minimum_size = Vector2(420, 60)
-	code.add_theme_font_size_override("font_size", 30)
-	column.add_child(code)
-	_button("Join", func(): Net.join(code.text))
-	_button("Back", _home)
-	info = _label("", 24)
-
-func _single() -> void:
-	_play("single")
-
-func _on_status(text: String) -> void:
-	info.text = text
-
-func _on_connected() -> void:
-	_play("multi")
-
-func _play(mode: String) -> void:
-	Engine.set_meta("mode", mode)
-	Engine.set_meta("level", 0)
+func _play() -> void:
+	var chosen := entry.text.strip_edges()
+	if chosen.is_empty():
+		chosen = "Player"
+	var file := FileAccess.open(NAME_FILE, FileAccess.WRITE)
+	if file:
+		file.store_string(chosen)
+		file.close()
+	# Ask for the mic here, so the prompt never interrupts a game.
+	if OS.get_name() == "Android":
+		OS.request_permission("RECORD_AUDIO")
+	Engine.set_meta("player_name", chosen)
+	Engine.set_meta("in_lobby", true)
 	get_tree().reload_current_scene()
