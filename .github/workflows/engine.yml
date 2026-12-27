@@ -97,7 +97,7 @@ jobs:
           sudo apt-get install -y -qq mingw-w64
           sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
           sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
-          scons platform=windows target=template_release arch=x86_64 profile=small.py
+          scons platform=windows target=template_release arch=x86_64 profile=small.py d3d12=no accesskit=no
           mkdir -p ../out
           cp bin/godot.windows.template_release.x86_64.exe ../out/windows_release_x86_64.exe
 
