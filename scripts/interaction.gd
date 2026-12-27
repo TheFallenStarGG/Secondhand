@@ -250,7 +250,7 @@ func _leaving() -> Array[RID]:
 func arrival(from: int) -> Dictionary:
 	if not offers[from] or not markers[1 - from].visible:
 		return {}
-	var place: Transform3D = Swap.plan(offers[from], shots[from], markers[1 - from])
+	var place: Transform3D = Swap.plan(offers[from], shots[from], markers[1 - from], chamber.is_socket(markers[1 - from].global_position - markers[1 - from].global_basis.y * 0.03))
 	return {"place": place, "blocker": Swap.blocker(offers[from], place, shots[from].factor, _leaving())}
 
 func _update_previews() -> void:
@@ -392,6 +392,9 @@ func _physics_process(delta: float) -> void:
 			release_offer()
 			if not markers[side].visible:
 				say("Place your marker so something can arrive")
+	var returned: String = chamber.recover()
+	if returned:
+		say(returned + " was out of reach and has been returned")
 	_update_previews()
 	_run_countdown(delta)
 	chamber.update_doors(delta, players)
