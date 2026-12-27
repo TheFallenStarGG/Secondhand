@@ -60,6 +60,21 @@ jobs:
             fi
           done
 
+      - name: Fetch WebRTC plugin
+        run: |
+          curl -fsSL --retry 3 "https://github.com/godotengine/webrtc-native/releases/download/1.2.2-stable/godot-extension-webrtc_native.zip" -o "$RUNNER_TEMP/webrtc.zip"
+          unzip -oq "$RUNNER_TEMP/webrtc.zip" -d .
+
+      - name: Set server address
+        env:
+          SIGNAL_URL: ${{ vars.SIGNAL_URL }}
+        run: |
+          if [ -z "$SIGNAL_URL" ]; then
+            echo "::warning::SIGNAL_URL is not set, multiplayer will be disabled"
+          else
+            sed -i "s#__SIGNAL_URL__#${SIGNAL_URL}#" scripts/net.gd
+          fi
+
       - name: Export APK and EXE
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/release.keystore
@@ -77,4 +92,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" build/Secondhand.apk build/Secondhand.exe --title "Build ${GITHUB_RUN_NUMBER}" --notes "Commit ${GITHUB_SHA}"
+          gh release create "build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" build/Secondhand.apk build/Secondhand.exe build/*.dll --title "Build ${GITHUB_RUN_NUMBER}" --notes "Commit ${GITHUB_SHA}"
