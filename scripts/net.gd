@@ -19,6 +19,7 @@ var epoch := 0
 var since_pose := 0.0
 var last_pose: Array = []
 var voice
+var code := ""
 
 func _ready() -> void:
 	voice = load("res://scripts/voice.gd").new()
@@ -60,13 +61,13 @@ func cancel() -> void:
 	socket = null
 	conn = null
 	online = false
-	# Close the direct link so the partner hears about it straight away.
 	if multiplayer.multiplayer_peer is WebRTCMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 	remote_pose = []
 	waiting = 0.0
 	linger = 0.0
 	relay = false
+	code = ""
 	epoch = 0
 	last_pose = []
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -77,7 +78,6 @@ func leave(reason := "") -> void:
 	Engine.remove_meta("mode")
 	get_tree().reload_current_scene()
 
-# Host only: every reload gets a new epoch, so anything from the old scene is ignored.
 func new_level(level: int) -> void:
 	epoch += 1
 	_forget_poses()
@@ -87,13 +87,13 @@ func _forget_poses() -> void:
 	remote_pose = []
 	last_pose = []
 
-# "load" is handled here because this node survives scene reloads.
 func _deliver(data: Dictionary) -> void:
 	if data.get("t", "") != "load":
 		received.emit(data)
 	elif side == 1:
 		epoch = int(data.e)
 		_forget_poses()
+		Engine.set_meta("mode", "online")
 		Engine.set_meta("level", int(data.lv))
 		get_tree().reload_current_scene.call_deferred()
 
@@ -134,6 +134,7 @@ func _process(delta: float) -> void:
 func _handle(message: Dictionary) -> void:
 	match message.get("type", ""):
 		"code":
+			code = str(message.code)
 			status.emit("Room code: %s\nWaiting for your partner..." % message.code)
 		"ready":
 			_start(message.ice)
@@ -196,7 +197,6 @@ func send_pose(at: Vector3, yaw: float, pitch: float) -> void:
 		pose.rpc(epoch, at, yaw, pitch)
 		return
 	var now := [at.snapped(Vector3.ONE * 0.01), snappedf(yaw, 0.01), snappedf(pitch, 0.01)]
-	# A still player is re-sent once a second, so a freshly loaded partner sees them.
 	if since_pose < 0.1 or (now == last_pose and since_pose < 1.0):
 		return
 	since_pose = 0.0
@@ -212,7 +212,6 @@ func send_voice(packets: Array) -> void:
 		for packet in packets:
 			_voice.rpc(packet)
 
-# Channel 1 is voice only, so it never holds up the game.
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func _voice(packet: PackedByteArray) -> void:
 	voice.receive(packet)
