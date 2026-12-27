@@ -13,6 +13,12 @@ var objects: Array = []
 var doors: Array = []
 var limits := Vector3.ZERO
 var safe := {}
+var wall_color := Color(0.4, 0.42, 0.45)
+var wall_type := "stone"
+var door_color := Color(0.4, 0.45, 0.5)
+var floor_color := Color(0.5, 0.5, 0.5)
+var floor_type := "plaster"
+var floor_tiles := false
 
 func spawn(side: int) -> Vector3:
 	return OFFSET * side + Vector3(-1.5 + 3.0 * side, 0.1, spawn_z)
@@ -36,48 +42,112 @@ func snap(point: Vector3) -> Vector3:
 			return Vector3(point.x, 0, d.z)
 	return point
 
-func shell(side: int, width: float, front: float, back: float) -> void:
+func atmosphere(top: Color, horizon: Color, ambient: Color, energy: float, haze: float, sun_angle: Vector3, sun_color: Color, sun_energy: float) -> void:
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = top
+	sky_material.sky_horizon_color = horizon
+	sky_material.ground_horizon_color = horizon
+	sky_material.ground_bottom_color = top.darkened(0.6)
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.glow_bloom = 0.1
+	env.ssao_enabled = true
+	env.fog_enabled = true
+	env.fog_density = haze
+	env.fog_light_color = horizon
+	env.fog_sky_affect = 0.0
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.1
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = ambient
+	env.ambient_light_energy = energy
+	var world := WorldEnvironment.new()
+	world.environment = env
+	add_child(world)
+	if sun_energy > 0.0:
+		var sun := DirectionalLight3D.new()
+		sun.rotation_degrees = sun_angle
+		sun.light_color = sun_color
+		sun.light_energy = sun_energy
+		sun.shadow_enabled = true
+		sun.directional_shadow_max_distance = 60.0
+		add_child(sun)
+
+func enclose(side: int, width: float, front: float, back: float, open_sky := true, visible_walls := true) -> void:
 	var o := OFFSET * side
-	var t := tint(side)
 	var length := front - back
 	var middle := (front + back) / 2.0
 	limits = Vector3(width / 2.0, back, front)
-	var roof := box(o + Vector3(0, 7.25, middle), Vector3(width + 1, 0.5, length + 1), t.darkened(0.6))
-	var roof_visual: MeshInstance3D = roof.get_child(0)
-	roof_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var roof := box(o + Vector3(0, 7.25, middle), Vector3(width + 1, 0.5, length + 1), wall_color.darkened(0.4), wall_type)
+	if open_sky:
+		roof.set_meta("sky", true)
+		roof.get_child(0).visible = false
+	var walls: Array = []
 	for x in [-1.0, 1.0]:
-		box(o + Vector3(x * (width / 2.0 + 0.25), 1, middle), Vector3(0.5, 12, length), t.darkened(0.55))
-		var z := back + 2.0
-		while z < front:
-			decor(o + Vector3(x * (width / 2.0 - 0.15), 3, z), Vector3(0.4, 8, 0.6), t.darkened(0.7))
-			decor(o + Vector3(x * (width / 2.0 - 0.45), 4.3, z + 2.0), Vector3(0.9, 0.12, 3), DARKWOOD)
-			for i in 3:
-				var junk := 0.35 + 0.15 * fmod(z + i + 20.0, 3.0)
-				decor(o + Vector3(x * (width / 2.0 - 0.45), 4.36 + junk / 2.0, z + 1.0 + i), Vector3(junk, junk, junk), Color.from_hsv(fmod(abs(z) * 0.13 + i * 0.29, 1.0), 0.35, 0.55))
-			z += 5.0
+		walls.append(box(o + Vector3(x * (width / 2.0 + 0.25), 1, middle), Vector3(0.5, 12, length), wall_color, wall_type))
 	for z in [back - 0.25, front + 0.25]:
-		box(o + Vector3(0, 1, z), Vector3(width + 1, 12, 0.5), t.darkened(0.45))
-	var beam := back + 3.0
-	while beam < front:
-		decor(o + Vector3(0, 6.6, beam), Vector3(width, 0.35, 0.35), t.darkened(0.7))
-		beam += 6.0
-	for z in [back + length * 0.25, front - length * 0.25]:
-		decor(o + Vector3(0, 6.3, z), Vector3(0.05, 1.4, 0.05), Color.BLACK)
-		decor(o + Vector3(0, 5.6, z), Vector3(0.7, 0.25, 0.7), t, true)
-		var lamp := OmniLight3D.new()
-		lamp.position = o + Vector3(0, 5.2, z)
-		lamp.light_color = t
-		lamp.omni_range = 14.0
-		lamp.light_energy = 2.2
-		lamp.shadow_enabled = true
-		add_child(lamp)
+		walls.append(box(o + Vector3(0, 1, z), Vector3(width + 1, 12, 0.5), wall_color.darkened(0.12), wall_type))
+	if not visible_walls:
+		for wall in walls:
+			wall.get_child(0).visible = false
+
+func lamp(at: Vector3, color: Color, energy := 2.0, reach := 12.0) -> void:
+	var light := OmniLight3D.new()
+	light.position = at
+	light.light_color = color
+	light.light_energy = energy
+	light.omni_range = reach
+	add_child(light)
+
+func cylinder(at: Vector3, radius: float, height: float, color: Color, type := "metal", glow := false) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	return _mesh(mesh, at, color, type, glow)
+
+func orb(at: Vector3, radius: float, color: Color) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 12
+	mesh.rings = 6
+	return _mesh(mesh, at, color, "plaster", true)
+
+func rock(at: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	return _mesh(Art.rock(size), at, color, "stone", false)
+
+func _mesh(mesh: Mesh, at: Vector3, color: Color, type: String, glow: bool) -> MeshInstance3D:
+	var visual := MeshInstance3D.new()
+	visual.mesh = mesh
+	visual.position = at
+	visual.material_override = _paint(color, type, glow)
+	add_child(visual)
+	return visual
+
+func _paint(color: Color, type: String, glow: bool) -> StandardMaterial3D:
+	if not glow:
+		return Art.material(color, type)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.disable_fog = true
+	return material
 
 const DARKWOOD := Color(0.28, 0.19, 0.12)
 
 func floor_slab(side: int, width: float, front: float, back: float, top: float) -> void:
-	var body := box(OFFSET * side + Vector3(0, top / 2.0 - 0.5, (front + back) / 2.0), Vector3(width, top + 1.0, front - back), tint(side))
+	var body := box(OFFSET * side + Vector3(0, top / 2.0 - 0.5, (front + back) / 2.0), Vector3(width, top + 1.0, front - back), floor_color, floor_type)
 	var visual: MeshInstance3D = body.get_child(0)
 	var material: StandardMaterial3D = visual.material_override
+	if not floor_tiles:
+		return
 	var image := Image.create_empty(64, 64, true, Image.FORMAT_RGB8)
 	image.fill(Color(0.45, 0.45, 0.45))
 	for x in 2:
@@ -90,13 +160,16 @@ func floor_slab(side: int, width: float, front: float, back: float, top: float) 
 	material.detail_albedo = ImageTexture.create_from_image(image)
 	material.uv1_world_triplanar = true
 	material.uv1_scale = Vector3(0.5, 0.5, 0.5)
+
+
+func ledge(side: int, width: float, front: float, top: float) -> void:
 	if top > 0.0:
 		decor(OFFSET * side + Vector3(0, top - 0.08, front + 0.03), Vector3(width, 0.16, 0.06), Color(0.9, 0.7, 0.2))
 
-func box(at: Vector3, size: Vector3, color: Color) -> StaticBody3D:
+func box(at: Vector3, size: Vector3, color: Color, type := "plaster") -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position = at
-	body.add_child(_visual(size, color, false))
+	body.add_child(_visual(size, color, type, false))
 	var shape := BoxShape3D.new()
 	shape.size = size
 	var collider := CollisionShape3D.new()
@@ -105,31 +178,25 @@ func box(at: Vector3, size: Vector3, color: Color) -> StaticBody3D:
 	add_child(body)
 	return body
 
-func decor(at: Vector3, size: Vector3, color: Color, glow := false) -> MeshInstance3D:
-	var visual := _visual(size, color, glow)
+func decor(at: Vector3, size: Vector3, color: Color, type := "plaster", glow := false) -> MeshInstance3D:
+	var visual := _visual(size, color, type, glow)
 	visual.position = at
 	add_child(visual)
 	return visual
 
-func _visual(size: Vector3, color: Color, glow: bool) -> MeshInstance3D:
-	var mesh := Art.rounded(size, 0.08)
-	var material := Art.material(color, "wood" if color.r > color.b * 1.6 and size.x < 2.0 else ("brick" if size.y >= 6.0 else "plaster"))
-	if glow:
-		material.albedo_texture = null
-		material.albedo_color = color
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+func _visual(size: Vector3, color: Color, type: String, glow: bool) -> MeshInstance3D:
 	var visual := MeshInstance3D.new()
-	visual.mesh = mesh
-	visual.material_override = material
+	visual.mesh = Art.rounded(size, 0.08)
+	visual.material_override = _paint(color, type, glow)
 	return visual
 
 func exit_pads() -> void:
 	for side in 2:
 		var at := OFFSET * side + exit_at
-		decor(at + Vector3(0, 0.02, 0), Vector3(4, 0.04, 3), Color(0.3, 1.0, 0.5), true)
+		decor(at + Vector3(0, 0.02, 0), Vector3(4, 0.04, 3), Color(0.3, 1.0, 0.5), "plaster", true)
 		for x in [-2.1, 2.1]:
-			decor(at + Vector3(x, 1.4, 0), Vector3(0.2, 2.8, 0.2), Color(0.3, 1.0, 0.5), true)
-		decor(at + Vector3(0, 2.9, 0), Vector3(4.4, 0.2, 0.2), Color(0.3, 1.0, 0.5), true)
+			decor(at + Vector3(x, 1.4, 0), Vector3(0.2, 2.8, 0.2), Color(0.3, 1.0, 0.5), "plaster", true)
+		decor(at + Vector3(0, 2.9, 0), Vector3(4.4, 0.2, 0.2), Color(0.3, 1.0, 0.5), "plaster", true)
 
 func item(side: int, type: String, label: String, size: Vector3, weight: float, at: Vector3) -> void:
 	var object := Tradeable.new()
@@ -173,16 +240,16 @@ func door(side: int, width: float, z: float, plate: Vector3, need: float) -> voi
 	var o := OFFSET * side
 	var wing := (width - 4.0) / 2.0
 	for x in [-1.0, 1.0]:
-		box(o + Vector3(x * (2.0 + wing / 2.0), 3.5, z), Vector3(wing, 7, 0.5), tint(side).darkened(0.35))
-	box(o + Vector3(0, 6.6, z), Vector3(4, 0.8, 0.5), tint(side).darkened(0.35))
-	var panel := box(o + Vector3(0, 1.6, z), Vector3(4, 3.2, 0.25), Color(0.4, 0.45, 0.5))
+		box(o + Vector3(x * (2.0 + wing / 2.0), 3.5, z), Vector3(wing, 7, 0.5), wall_color, wall_type)
+	box(o + Vector3(0, 6.6, z), Vector3(4, 0.8, 0.5), wall_color, wall_type)
+	var panel := box(o + Vector3(0, 1.6, z), Vector3(4, 3.2, 0.25), door_color, "metal")
 	for y in [-1.0, 0.0, 1.0]:
-		var bar := _visual(Vector3(3.9, 0.15, 0.35), Color(0.2, 0.22, 0.25), false)
+		var bar := _visual(Vector3(3.9, 0.15, 0.35), door_color.darkened(0.5), "metal", false)
 		bar.position.y = y
 		panel.add_child(bar)
 	var label: Label3D = null
 	if need > 0.0:
-		decor(o + plate + Vector3(0, 0.03, 0), Vector3(3.5, 0.06, 3.5), Color(0.8, 0.3, 0.2), true)
+		decor(o + plate + Vector3(0, 0.03, 0), Vector3(3.5, 0.06, 3.5), Color(0.8, 0.3, 0.2), "plaster", true)
 		label = Label3D.new()
 		label.position = o + Vector3(0, 4.2, z + 0.4)
 		label.font_size = 96
