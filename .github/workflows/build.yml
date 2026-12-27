@@ -67,7 +67,7 @@ jobs:
 
       - name: Fetch voice plugin
         run: |
-          curl -fsSL --retry 3 "https://github.com/goatchurchprime/two-voip-godot-4/releases/download/v6.6/TwoVoIP.zip" -o "$RUNNER_TEMP/voip.zip"
+          curl -fsSL --retry 3 "https://github.com/goatchurchprime/two-voip-godot-4/releases/download/v6.5/TwoVoIP.zip" -o "$RUNNER_TEMP/voip.zip"
           unzip -oq "$RUNNER_TEMP/voip.zip" -d "$RUNNER_TEMP/voip"
           manifest=$(find "$RUNNER_TEMP/voip" -name '*.gdextension' | head -n 1)
           test -n "$manifest"
@@ -91,7 +91,12 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           mkdir -p build
-          "$GODOT_BIN" --headless --import
+          # Godot can crash while closing after an import, so judge it by its script errors.
+          "$GODOT_BIN" --headless --import 2>&1 | tee "$RUNNER_TEMP/import.log" || true
+          if grep -A1 "SCRIPT ERROR" "$RUNNER_TEMP/import.log" | grep -q "res://scripts/"; then
+            echo "::error::Script errors, see the import log above"
+            exit 1
+          fi
           "$GODOT_BIN" --headless --export-release "Android" build/Secondhand.apk
           "$GODOT_BIN" --headless --export-release "Windows" build/Secondhand.exe
           test -s build/Secondhand.apk
