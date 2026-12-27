@@ -2,6 +2,7 @@ extends Node
 
 signal status(text: String)
 signal connected
+signal received(data: Dictionary)
 
 const SERVER := "__SIGNAL_URL__"
 
@@ -14,6 +15,7 @@ var notice := ""
 var waiting := 0.0
 var linger := 0.0
 var relay := false
+var epoch := 0
 var since_pose := 0.0
 var last_pose: Array = []
 
@@ -51,6 +53,7 @@ func cancel() -> void:
 	waiting = 0.0
 	linger = 0.0
 	relay = false
+	epoch = 0
 	last_pose = []
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 
@@ -116,7 +119,9 @@ func _handle(message: Dictionary) -> void:
 		"relay":
 			_use_relay()
 		"pose":
-			remote_pose = [Vector3(message.x, message.y, message.z), message.yaw]
+			remote_pose = [Vector3(message.x, message.y, message.z), message.yaw, message.pitch]
+		"game":
+			received.emit(message.d)
 
 func _start(ice: Array) -> void:
 	status.emit("Partner found. Connecting...")
@@ -148,16 +153,16 @@ func _use_relay() -> void:
 	if not was:
 		connected.emit()
 
-func send_pose(at: Vector3, yaw: float) -> void:
+func send_pose(at: Vector3, yaw: float, pitch: float) -> void:
 	if not relay:
-		pose.rpc(at, yaw)
+		pose.rpc(at, yaw, pitch)
 		return
-	var now := [at.snapped(Vector3.ONE * 0.01), snappedf(yaw, 0.01)]
+	var now := [at.snapped(Vector3.ONE * 0.01), snappedf(yaw, 0.01), snappedf(pitch, 0.01)]
 	if since_pose < 0.1 or now == last_pose:
 		return
 	since_pose = 0.0
 	last_pose = now
-	_send({"type": "pose", "x": now[0].x, "y": now[0].y, "z": now[0].z, "yaw": now[1]})
+	_send({"type": "pose", "x": now[0].x, "y": now[0].y, "z": now[0].z, "yaw": now[1], "pitch": now[2]})
 
 func _send(message: Dictionary) -> void:
 	if socket and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -179,6 +184,24 @@ func _on_gone(_id: int) -> void:
 	if online and not relay:
 		leave.call_deferred("Partner disconnected")
 
+func send_msg(data: Dictionary, reliable := true) -> void:
+	if not online:
+		return
+	if relay:
+		_send({"type": "game", "d": data})
+	elif reliable:
+		_reliable.rpc(data)
+	else:
+		_fast.rpc(data)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _reliable(data: Dictionary) -> void:
+	received.emit(data)
+
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func pose(at: Vector3, yaw: float) -> void:
-	remote_pose = [at, yaw]
+func _fast(data: Dictionary) -> void:
+	received.emit(data)
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func pose(at: Vector3, yaw: float, pitch: float) -> void:
+	remote_pose = [at, yaw, pitch]
