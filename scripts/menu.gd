@@ -36,8 +36,6 @@ func _ready() -> void:
 		toggle()
 		interaction.undo()))
 	game.add_child(Ui.button("Restart chamber", func(): interaction.restart()))
-	if not Net.online:
-		game.add_child(Ui.button("Next chamber", func(): interaction.next_chamber()))
 	game.add_child(Ui.button("Back to lobby", func(): Net.leave()))
 
 	var talk := _column(sides, "Tell your partner")
