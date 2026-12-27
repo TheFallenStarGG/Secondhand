@@ -42,8 +42,21 @@ jobs:
           echo "::error::This repository is private, so installed games cannot download from it. Set the UPDATE_REPO variable to a public repository and add the UPDATE_TOKEN secret."
           exit 1
 
+      - name: Use the small engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          templates="$HOME/.local/share/godot/export_templates/${GODOT}.stable"
+          if gh release download "engine-${GODOT}" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/engine"; then
+            cp "$RUNNER_TEMP/engine/android_release.apk" "$RUNNER_TEMP/engine/windows_release_x86_64.exe" "$templates/"
+          else
+            echo "::warning::Small engine not found, using the full size one. Run Build small engine first."
+          fi
+
       - name: Fingerprint the app
-        run: echo "SHELL_HASH=$(cat project.godot export_presets.cfg .github/workflows/build.yml scripts/boot.gd | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
+        run: |
+          templates="$HOME/.local/share/godot/export_templates/${GODOT}.stable"
+          echo "SHELL_HASH=$(cat project.godot export_presets.cfg .github/workflows/build.yml scripts/boot.gd "$templates/android_release.apk" "$templates/windows_release_x86_64.exe" | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
 
       - name: Configure Android export
         env:
@@ -120,16 +133,34 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           mkdir -p build
-          # Godot can crash while closing after an import, so judge it by its script errors.
           "$GODOT_BIN" --headless --import 2>&1 | tee "$RUNNER_TEMP/import.log" || true
           if grep -A1 "SCRIPT ERROR" "$RUNNER_TEMP/import.log" | grep -q "res://scripts/"; then
             echo "::error::Script errors, see the import log above"
+            exit 1
+          fi
+          mkdir -p .godot
+          find . -name '*.gdextension' -not -path './.godot/*' | sed 's#^\./#res://#' | sort > .godot/extension_list.cfg
+          echo "Add-ons found:"
+          cat .godot/extension_list.cfg
+          ls -R addons webrtc* 2>/dev/null || true
+          printf 'extends SceneTree\n\nfunc _init() -> void:\n\tvar missing := []\n\tfor wanted in ["TwovoipOpusEncoder", "AudioStreamOpus", "WebRTCLibPeerConnection"]:\n\t\tif not ClassDB.class_exists(wanted):\n\t\t\tmissing.append(wanted)\n\tprint("ADDONS_OK" if missing.is_empty() else "ADDONS_MISSING " + str(missing))\n\tquit()\n' > "$RUNNER_TEMP/check.gd"
+          "$GODOT_BIN" --headless --path . --script "$RUNNER_TEMP/check.gd" 2>&1 | tee "$RUNNER_TEMP/check.log" || true
+          if ! grep -q "ADDONS_OK" "$RUNNER_TEMP/check.log"; then
+            echo "::error::An add-on did not load, see the lines above"
             exit 1
           fi
           "$GODOT_BIN" --headless --export-release "Android" build/Secondhand.apk
           "$GODOT_BIN" --headless --export-release "Windows" build/Secondhand.exe
           test -s build/Secondhand.apk
           test -s build/Secondhand.exe
+          ls -lh build
+          unzip -l build/Secondhand.apk > "$RUNNER_TEMP/apk.txt"
+          for library in twovoip webrtc; do
+            if ! grep -q "lib/arm64-v8a/.*$library" "$RUNNER_TEMP/apk.txt" || ! ls build/*"$library"*.dll > /dev/null 2>&1; then
+              echo "::error::The $library library was left out of the build"
+              exit 1
+            fi
+          done
 
       - name: Build the update files
         env:
