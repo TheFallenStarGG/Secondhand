@@ -9,11 +9,17 @@ var last := ""
 var goals := {}
 var pending := {}
 var pressing := false
+var born := 0
+
+# False once a restart or level change has made this scene out of date.
+func current() -> bool:
+	return is_inside_tree() and born == Net.epoch
 
 func client() -> bool:
 	return Net.online and Net.side == 1
 
 func _ready() -> void:
+	born = Net.epoch
 	Net.received.connect(_on_message)
 	if client():
 		for object in game.chamber.objects:
@@ -32,7 +38,7 @@ func _act(action: String, value) -> void:
 	Net.send_msg({"t": "a", "e": Net.epoch, "n": action, "v": value, "p": [player.position.x, player.position.y, player.position.z, player.rotation.y, player.camera.rotation.x]})
 
 func _physics_process(delta: float) -> void:
-	if not Net.online:
+	if not Net.online or not current():
 		return
 	if client():
 		_follow()
@@ -64,6 +70,8 @@ func _follow() -> void:
 			object.global_transform = object.global_transform.interpolate_with(goal, 0.4)
 
 func _on_message(data: Dictionary) -> void:
+	if not current():
+		return
 	match data.get("t", ""):
 		"a":
 			if not client() and int(data.e) == Net.epoch and data.n in ROUTED:
@@ -78,11 +86,8 @@ func _on_message(data: Dictionary) -> void:
 			game.inbox_time[Net.side] = 20.0
 		"ping":
 			game.beacon(Vector3(data.p[0], data.p[1], data.p[2]), int(data.s))
-		"load":
-			if client():
-				Net.epoch = int(data.e)
-				Engine.set_meta("level", int(data.lv))
-				get_tree().reload_current_scene.call_deferred()
+		"buzz":
+			Input.vibrate_handheld(300)
 
 func _perform(data: Dictionary) -> void:
 	var player = game.players[1]
