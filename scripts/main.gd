@@ -8,12 +8,20 @@ const Interaction = preload("res://scripts/interaction.gd")
 const Avatar = preload("res://scripts/avatar.gd")
 const Menu = preload("res://scripts/menu.gd")
 const Hud = preload("res://scripts/hud.gd")
+const Lobby = preload("res://scripts/lobby.gd")
 
 var players: Array = []
 var ghosts: Array = []
 
 func _ready() -> void:
 	_build_light()
+	if not Engine.has_meta("mode"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		var front := CanvasLayer.new()
+		add_child(front)
+		front.add_child(Lobby.new())
+		return
+	var mine: int = Net.side if Net.online else 0
 	var chamber = Chambers[int(Engine.get_meta("level", 0))].new()
 	add_child(chamber)
 	var layer := CanvasLayer.new()
@@ -36,15 +44,18 @@ func _ready() -> void:
 		var player := Player.new()
 		player.spawn = chamber.spawn(side)
 		player.position = player.spawn
-		player.active = side == 0
+		player.active = side == mine
 		player.touch = touch
 		add_child(player)
+		if Net.online and side != mine:
+			player.set_physics_process(false)
 		players.append(player)
 		var marker := Marker.new()
 		add_child(marker)
 		markers.append(marker)
 		ghosts.append(_ghost(chamber.tint(1 - side)))
 	var interaction := Interaction.new()
+	interaction.side = mine
 	interaction.players = players
 	interaction.markers = markers
 	interaction.chamber = chamber
@@ -59,6 +70,13 @@ func _ready() -> void:
 	layer.add_child(menu)
 
 func _process(_delta: float) -> void:
+	if players.is_empty():
+		return
+	if Net.online:
+		Net.pose.rpc(players[Net.side].position, players[Net.side].rotation.y)
+		if not Net.remote_pose.is_empty():
+			players[1 - Net.side].position = Net.remote_pose[0]
+			players[1 - Net.side].rotation.y = Net.remote_pose[1]
 	for side in 2:
 		var shift: Vector3 = Vector3(1000, 0, 0) * (2 * side - 1)
 		ghosts[side].position = players[1 - side].position + shift
