@@ -3,6 +3,7 @@ extends Node
 const Tradeable = preload("res://scripts/tradeable.gd")
 const Swap = preload("res://scripts/swap.gd")
 
+const Sync = preload("res://scripts/sync.gd")
 const LOCK_TIME := 0.6
 const REACH := 40.0
 const CARRY_LIMIT := 250.0
@@ -13,10 +14,10 @@ var markers: Array = []
 var chamber
 var touch = null
 var side := 0
-var target = null
+var targets: Array = [null, null]
 var offers: Array = [null, null]
-var progress := 0.0
-var holding := false
+var progress: Array = [0.0, 0.0]
+var holding: Array = [false, false]
 var countdown := -1.0
 var message := ""
 var message_time := 0.0
@@ -33,8 +34,12 @@ var holds: Array = [{}, {}]
 var level: Array = [false, false]
 var previews: Array = [null, null]
 var keys_down := {}
+var sync
 
 func _ready() -> void:
+	sync = Sync.new()
+	sync.game = self
+	add_child(sync)
 	if touch:
 		touch.offer_pressed.connect(press_offer)
 		touch.offer_released.connect(release_offer)
@@ -62,7 +67,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			restart()
 		elif event.physical_keycode == KEY_Z:
 			undo()
-		elif event.physical_keycode == KEY_N:
+		elif event.physical_keycode == KEY_N and not Net.online:
 			next_chamber()
 		elif event.physical_keycode == KEY_E:
 			grab()
@@ -90,30 +95,36 @@ func _unhandled_input(event: InputEvent) -> void:
 		wheel(-1.0)
 
 func _on_marker_drag(pixels: float) -> void:
-	markers[side].turn(pixels * 0.012)
+	turn_marker(pixels * 0.012)
 
 func switch_side() -> void:
 	if Net.online:
 		return
 	release_offer()
-	if target and target != offers[side]:
-		target.set_state(0)
-	target = null
+	targets[side] = null
 	players[side].active = false
 	side = 1 - side
 	players[side].active = true
 	players[side].camera.make_current()
 
 func restart() -> void:
-	get_tree().reload_current_scene()
+	if _routed("restart"):
+		return
+	if Net.online:
+		Net.epoch += 1
+		Net.send_msg({"t": "load", "e": Net.epoch, "lv": int(Engine.get_meta("level", 0))})
+	get_tree().reload_current_scene.call_deferred()
 
 func toggle_menu() -> void:
 	release_offer()
 	menu.toggle()
 
 func send(text: String) -> void:
-	inbox[1 - side] = text
-	inbox_time[1 - side] = 20.0
+	if Net.online:
+		Net.send_msg({"t": "note", "text": text})
+	else:
+		inbox[1 - side] = text
+		inbox_time[1 - side] = 20.0
 	say("Sent: " + text)
 
 func drop(who: int) -> void:
@@ -126,6 +137,9 @@ func drop(who: int) -> void:
 		players[who].load_weight = 0.0
 
 func grab() -> void:
+	if _routed("grab"):
+		return
+	var target = targets[side]
 	if carried[side]:
 		drop(side)
 		return
@@ -151,13 +165,22 @@ func wheel(step: float) -> void:
 	if carried[side]:
 		push(step * 0.25)
 	else:
-		markers[side].turn(step * PI / 12.0)
+		turn_marker(step * PI / 12.0)
+
+func turn_marker(angle: float) -> void:
+	if _routed("turn_marker", angle):
+		return
+	markers[side].turn(angle)
 
 func push(amount: float) -> void:
+	if _routed("push", amount):
+		return
 	if carried[side]:
 		holds[side].gap = clamp(holds[side].gap + amount, 0.5, 15.0)
 
 func rotate_object(angles: Vector3) -> void:
+	if _routed("rotate_object", angles):
+		return
 	var turn := Basis(Vector3.UP, angles.x) * Basis(Vector3.RIGHT, angles.y) * Basis(Vector3.BACK, angles.z)
 	if carried[side]:
 		holds[side].rel = (turn * holds[side].rel).orthonormalized()
@@ -167,6 +190,8 @@ func rotate_object(angles: Vector3) -> void:
 		shots[side].rel = (turn * shots[side].rel).orthonormalized()
 
 func reset_angle() -> void:
+	if _routed("reset_angle"):
+		return
 	if carried[side]:
 		holds[side].rel = Basis.IDENTITY
 	if offers[side]:
@@ -181,6 +206,8 @@ func _sync_held() -> void:
 	shots[side].rel = Swap.view_basis(camera, level[side]).inverse() * camera.global_basis * holds[side].rel
 
 func toggle_level() -> void:
+	if _routed("toggle_level"):
+		return
 	level[side] = not level[side]
 	say("Level ON: head tilt ignored" if level[side] else "Level OFF: exact view angle")
 	if offers[side]:
@@ -206,24 +233,29 @@ func ping() -> void:
 	var hit := _cast()
 	if not hit:
 		return
+	beacon(hit.position, side)
+	if Net.online:
+		Net.send_msg({"t": "ping", "p": [hit.position.x, hit.position.y, hit.position.z], "s": side})
+
+func beacon(at: Vector3, from_side: int) -> void:
 	for who in 2:
-		var beacon := MeshInstance3D.new()
+		var cone := MeshInstance3D.new()
 		var mesh := CylinderMesh.new()
 		mesh.top_radius = 0.03
 		mesh.bottom_radius = 0.18
 		mesh.height = 1.2
-		beacon.mesh = mesh
+		cone.mesh = mesh
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.albedo_color = Color(1.0, 0.3, 0.8)
 		material.no_depth_test = true
-		beacon.material_override = material
-		chamber.add_child(beacon)
-		beacon.position = hit.position + Vector3(1000.0 * (who - side), 0.7, 0)
-		var tween := beacon.create_tween()
-		tween.tween_property(beacon, "scale", Vector3(1.5, 1, 1.5), 0.4).set_trans(Tween.TRANS_SINE)
+		cone.material_override = material
+		chamber.add_child(cone)
+		cone.position = at + Vector3(1000.0 * (who - from_side), 0.7, 0)
+		var tween := cone.create_tween()
+		tween.tween_property(cone, "scale", Vector3(1.5, 1, 1.5), 0.4).set_trans(Tween.TRANS_SINE)
 		tween.tween_interval(6.0)
-		tween.tween_callback(beacon.queue_free)
+		tween.tween_callback(cone.queue_free)
 
 func _carry() -> void:
 	for who in 2:
@@ -303,18 +335,22 @@ func _update_previews() -> void:
 		ghost.visible = true
 
 func next_chamber() -> void:
-	if Net.online:
+	if sync.client():
 		return
 	Engine.set_meta("level", (int(Engine.get_meta("level", 0)) + 1) % 3)
 	restart()
 
 func undo() -> void:
+	if _routed("undo"):
+		return
 	if history.is_empty():
 		say("Nothing to undo")
 		return
 	votes[side] = true
 	if not votes[1 - side]:
 		say("Undo requested. Partner must press Undo too")
+		if Net.online:
+			_tell(1 - side, "Partner wants to undo. Press Undo too")
 		return
 	drop(0)
 	drop(1)
@@ -331,40 +367,97 @@ func undo() -> void:
 	votes = [false, false]
 	complete = false
 	done_time = 0.0
-	target = null
-	for object in chamber.objects:
-		object.set_state(0)
-	say("Rewound")
+	targets = [null, null]
+	announce("Rewound")
+
+func _routed(action: String, value = null) -> bool:
+	if not sync.client():
+		return false
+	sync.ask(action, value)
+	return true
 
 func press_offer() -> void:
+	if sync.client():
+		sync.pressing = true
+		sync.ask("press_offer")
+		return
 	if offers[side]:
-		offers[side].set_state(0)
 		offers[side] = null
 		countdown = -1.0
 		return
-	holding = true
+	holding[side] = true
 
 func release_offer() -> void:
-	holding = false
-	progress = 0.0
+	if sync.client():
+		if sync.pressing:
+			sync.pressing = false
+			sync.ask("release_offer")
+		return
+	holding[side] = false
+	progress[side] = 0.0
 
-func _cast(skip = null) -> Dictionary:
-	var camera: Camera3D = players[side].camera
+func _cast(skip = null, who := -1) -> Dictionary:
+	if who < 0:
+		who = side
+	var camera: Camera3D = players[who].camera
 	var from := camera.global_position
 	var query := PhysicsRayQueryParameters3D.create(from, from - camera.global_basis.z * REACH)
-	query.exclude = [players[side].get_rid()]
+	query.exclude = [players[who].get_rid()]
 	if skip:
-		query.exclude = [players[side].get_rid(), skip.get_rid()]
+		query.exclude = [players[who].get_rid(), skip.get_rid()]
 	return camera.get_world_3d().direct_space_state.intersect_ray(query)
 
 func place_marker() -> void:
+	if _routed("place_marker"):
+		return
 	var hit := _cast(offers[side])
 	if hit:
 		markers[side].place(chamber.snap(hit.position), hit.normal, -players[side].camera.global_basis.z)
 
 func say(text: String) -> void:
+	_tell(side, text)
+
+func show_text(text: String) -> void:
 	message = text
 	message_time = 2.5
+
+func _tell(who: int, text: String) -> void:
+	if Net.online and who != Net.side:
+		Net.send_msg({"t": "say", "text": text})
+	else:
+		show_text(text)
+
+func announce(text: String) -> void:
+	show_text(text)
+	if Net.online:
+		Net.send_msg({"t": "say", "text": text})
+
+func _seen(who: int):
+	if carried[who]:
+		return carried[who]
+	var hit := _cast(null, who)
+	if hit and hit.collider is Tradeable:
+		return hit.collider
+	return null
+
+func _aim(who: int, delta: float) -> void:
+	var seen = _seen(who)
+	if seen != targets[who]:
+		targets[who] = seen
+		progress[who] = 0.0
+	if holding[who] and seen and not offers[who]:
+		progress[who] += delta / LOCK_TIME
+		if progress[who] >= 1.0:
+			offers[who] = seen
+			shots[who] = Swap.capture(seen, players[who].camera, level[who])
+			holding[who] = false
+			progress[who] = 0.0
+			if not markers[who].visible:
+				_tell(who, "Place your marker so something can arrive")
+
+func _paint() -> void:
+	for object in chamber.objects:
+		object.set_state(2 if object in offers else (1 if object == targets[side] else 0))
 
 func _physics_process(delta: float) -> void:
 	message_time -= delta
@@ -374,38 +467,25 @@ func _physics_process(delta: float) -> void:
 	_carry()
 	if not touch and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		release_offer()
-	var hit := _cast()
-	var seen = null
-	if hit and hit.collider is Tradeable:
-		seen = hit.collider
-	if carried[side]:
-		seen = carried[side]
-	if seen != target:
-		if target and target != offers[side]:
-			target.set_state(0)
-		target = seen
-		progress = 0.0
-	if target and target != offers[side]:
-		target.set_state(1)
-	if holding and target and not offers[side]:
-		progress += delta / LOCK_TIME
-		if progress >= 1.0:
-			offers[side] = target
-			shots[side] = Swap.capture(target, players[side].camera, level[side])
-			target.set_state(2)
-			release_offer()
-			if not markers[side].visible:
-				say("Place your marker so something can arrive")
+	if sync.client():
+		targets[side] = _seen(side)
+		_update_previews()
+		_paint()
+		return
+	for who in ([0, 1] if Net.online else [side]):
+		_aim(who, delta)
 	var returned: String = chamber.recover()
 	if returned:
-		say(returned + " was out of reach and has been returned")
+		announce(returned + " was out of reach and has been returned")
 	_update_previews()
+	_paint()
 	_run_countdown(delta)
 	chamber.update_doors(delta, players)
 	complete = complete or (chamber.in_exit(players[0].global_position, 0) and chamber.in_exit(players[1].global_position, 1))
 	if complete:
 		done_time += delta
 		if done_time > 4.0:
+			done_time = -100.0
 			next_chamber()
 
 func _run_countdown(delta: float) -> void:
@@ -440,15 +520,14 @@ func _swap() -> void:
 		votes = [false, false]
 		for from in 2:
 			Swap.move(offers[from], targets[from], factors[from], "B" if from == 0 else "A")
-		say("Traded!")
+		announce("Traded!")
 	else:
 		Input.vibrate_handheld(300)
-		say("Nothing moved: " + problem)
+		announce("Nothing moved: " + problem)
 	for from in 2:
-		offers[from].set_state(0)
 		offers[from] = null
 		shots[from] = {}
 	for marker in markers:
 		if ok:
 			marker.visible = false
-	target = null
+	targets = [null, null]
