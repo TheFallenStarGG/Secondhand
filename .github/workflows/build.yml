@@ -94,7 +94,7 @@ jobs:
 
       - name: Fetch voice plugin
         run: |
-          curl -fsSL --retry 3 "https://github.com/goatchurchprime/two-voip-godot-4/releases/download/v6.5/TwoVoIP.zip" -o "$RUNNER_TEMP/voip.zip"
+          curl -fsSL --retry 3 "https://github.com/goatchurchprime/two-voip-godot-4/releases/download/v6.6.2/TwoVoIP.zip" -o "$RUNNER_TEMP/voip.zip"
           unzip -oq "$RUNNER_TEMP/voip.zip" -d "$RUNNER_TEMP/voip"
           manifest=$(find "$RUNNER_TEMP/voip" -name '*.gdextension' | head -n 1)
           test -n "$manifest"
